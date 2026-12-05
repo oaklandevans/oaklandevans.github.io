@@ -26,10 +26,35 @@ A faithful clone of the 1979 arcade classic — rotate and thrust your ship with
 - **Hyperspace**: Panic-teleport across the field, with a small risk of not surviving the jump.
 - **Waves, Lives & Extra Lives**: Clear the field to advance waves; earn a bonus life every 10,000 points.
 
+## 🚁 Sky Warden
+
+An original 3D flight shooter: pilot a police VTOL gunship over a neon city sealed under a glass dome. Hover, strafe and climb between the towers, lock on to hostile drones, rooftop turrets and smuggler cars, and keep your fire off the civilian traffic below. Built with Three.js.
+
+### Features
+- **VTOL Flight Model**: Thrust forward, strafe, turn and climb independently, with drag and collision damage when you clip a building.
+- **Weapons & Targeting**: A rapid-fire cannon that leads a locked target, plus a limited stock of homing missiles. Hostiles ahead are auto-targeted, and you can cycle targets by hand.
+- **Six Missions**: Patrol, timed intercepts, turret clearing and relay-tower defence. They loop with rising difficulty.
+- **HUD & Radar**: Hull, missiles, altitude and speed, a rotating radar, target brackets with range and health, and off-screen target arrows.
+- **Civilians & Pickups**: Shooting civilian cars costs points; destroyed hostiles can drop hull repairs and missile reloads.
+- **Keyboard or Controller**: Plays with keyboard or any Bluetooth gamepad (Xbox, PlayStation, Switch Pro, 8BitDo) through the browser Gamepad API.
+
+### Controls
+| Action | Keyboard | Controller |
+| --- | --- | --- |
+| Fly forward / back, strafe | `W` `S`, `A` `D` | Left stick |
+| Turn | `←` `→` | Right stick (x), D-pad left/right |
+| Climb / descend | `↑` `↓` | Right stick (y), D-pad up/down |
+| Cannon | `Space` | RT or A |
+| Missile | `Shift` | LT or B |
+| Next target | `Tab` | RB or Y |
+| Pause | `P` / `Esc` | Start |
+| Mute | `M` | — |
+
 ## 🛠️ Technologies Used
 - **React**: Frontend framework for building the user interface.
 - **Vite**: Modern build tool for fast development and optimized production builds.
 - **React Router**: For seamless navigation between different projects.
+- **Three.js**: WebGL 3D rendering for Sky Warden.
 - **CSS3**: Custom styling for a clean and responsive design.
 
 ## 💻 Getting Started
@@ -80,12 +105,14 @@ This project is automatically deployed to GitHub Pages via GitHub Actions whenev
 - **Custom domain**: registered with Cloudflare, with DNS in Cloudflare set to "DNS only" (not proxied) and pointing at GitHub Pages. The domain is configured in the repo's **Settings → Pages**, not with a `CNAME` file, because the site deploys through Actions.
 - **HTTPS**: enforced, using a certificate that GitHub Pages issues and renews automatically.
 - **Redirects**: `www.oaklandevans.com`, `oaklandevans.github.io` and all `http://` URLs redirect to `https://oaklandevans.com`.
+- **Direct links**: the build copies `index.html` to `404.html`, so opening a route such as `/sky-warden` directly loads the app. GitHub Pages still returns those pages with a 404 status code, which can keep them out of search results.
 
 ## 📂 Project Structure
 - `src/components/`: Reusable React components (e.g., Keyboard).
-- `src/pages/`: Main page components (Home, KeyType, MarioOnline, Asteroids, About).
+- `src/pages/`: Main page components (Home, KeyType, MarioOnline, Asteroids, SkyWarden, About).
 - `src/game/`: Mario Online's game engine (model/view/controller + sprites).
 - `src/asteroids/`: Asteroids' game engine (`engine/`), canvas renderer (`render/`), and input mapping (`input/`) — deterministic and unit-tested independently of React/canvas.
+- `src/skywarden/`: Sky Warden's simulation (`engine/`), keyboard and gamepad input (`input/`), and Three.js scene, HUD overlay and sound (`render/`). The engine and input are unit-tested without WebGL.
 - `src/styles/`: CSS files for styling.
 - `src/utils/`: Utility functions and data (e.g., key mappings, text paragraphs).
 - `public/`: Static assets.
