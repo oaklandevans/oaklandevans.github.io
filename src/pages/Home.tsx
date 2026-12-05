@@ -29,6 +29,12 @@ export default function Home(): React.ReactElement {
               <p>Vector-graphics arcade classic clone — rotate, thrust, blast rocks, and dodge flying saucers</p>
             </div>
           </Link>
+          <Link to="/sky-warden" className="project-card">
+            <div className="card-content">
+              <h2>Sky Warden</h2>
+              <p>3D police gunship patrol over a domed neon city — missions, homing missiles, radar, keyboard or Bluetooth controller</p>
+            </div>
+          </Link>
           <Link to="/about" className="project-card">
             <div className="card-content">
               <h2>About</h2>

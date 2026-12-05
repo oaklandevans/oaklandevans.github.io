@@ -1,0 +1,259 @@
+.sw-container {
+    width: 100%;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.5rem 1rem 2rem;
+    background: radial-gradient(ellipse at top, #0f1a33 0%, #04060d 70%);
+    color: #d9e7ff;
+    font-family: monospace;
+    box-sizing: border-box;
+}
+
+.sw-stage {
+    position: relative;
+    width: min(1180px, 96vw);
+    aspect-ratio: 16 / 9;
+    max-height: 78vh;
+    border: 2px solid #3ad0ff;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    box-shadow: 0 0 2.5em rgba(58, 208, 255, 0.25);
+    background: #070b18;
+    outline: none;
+}
+
+.sw-stage:fullscreen {
+    width: 100vw;
+    height: 100vh;
+    max-height: none;
+    border: none;
+    border-radius: 0;
+}
+
+.sw-gl,
+.sw-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.sw-overlay {
+    pointer-events: none;
+}
+
+.sw-hud {
+    position: absolute;
+    color: #7dffb0;
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    text-shadow: 0 0 6px rgba(125, 255, 176, 0.6);
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.sw-hud-left {
+    left: 1rem;
+    bottom: 1rem;
+}
+
+.sw-hud-right {
+    right: 1rem;
+    top: 1rem;
+    text-align: right;
+}
+
+.sw-hud-top {
+    left: 50%;
+    top: 0.8rem;
+    transform: translateX(-50%);
+    text-align: center;
+}
+
+.sw-mission {
+    color: #ffcf5a;
+}
+
+.sw-hud .danger,
+.sw-bar-fill.danger {
+    color: #ff4d6a;
+    background-color: #ff4d6a;
+}
+
+.sw-hud span.danger {
+    background: none;
+}
+
+.sw-meter {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.sw-bar {
+    width: 140px;
+    height: 8px;
+    border: 1px solid #7dffb0;
+}
+
+.sw-bar-fill {
+    height: 100%;
+    background: #7dffb0;
+    transition: width 0.15s;
+}
+
+.sw-message {
+    position: absolute;
+    top: 22%;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #ffcf5a;
+    font-size: 1.1rem;
+    letter-spacing: 0.15em;
+    text-shadow: 0 0 8px rgba(255, 207, 90, 0.7);
+    pointer-events: none;
+}
+
+.sw-banner {
+    position: absolute;
+    left: 50%;
+    top: 30%;
+    transform: translate(-50%, -50%);
+    width: min(560px, 80%);
+    padding: 1rem 1.5rem;
+    background: rgba(4, 12, 24, 0.82);
+    border: 1px solid #3ad0ff;
+    border-radius: 0.3rem;
+    text-align: center;
+    pointer-events: none;
+}
+
+.sw-banner.danger {
+    border-color: #ff4d6a;
+}
+
+.sw-banner h2 {
+    margin: 0.2rem 0 0.5rem;
+    color: #ffffff;
+    letter-spacing: 0.12em;
+}
+
+.sw-banner p {
+    margin: 0;
+    line-height: 1.4;
+}
+
+.sw-banner-kicker {
+    color: #ffcf5a;
+    font-size: 0.8rem;
+    letter-spacing: 0.2em;
+}
+
+.sw-title {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    background: linear-gradient(transparent, rgba(4, 6, 13, 0.55), transparent);
+    pointer-events: none;
+}
+
+.sw-title h1 {
+    margin: 0;
+    font-size: clamp(2rem, 6vw, 4rem);
+    letter-spacing: 0.3em;
+    color: #ffffff;
+    text-shadow: 0 0 18px #3ad0ff, 0 0 4px #3ad0ff;
+}
+
+.sw-title p {
+    margin: 0;
+    color: #9fd8ff;
+    letter-spacing: 0.15em;
+}
+
+.sw-blink {
+    animation: sw-blink 1.2s steps(2) infinite;
+    color: #ffcf5a !important;
+    margin-top: 1rem !important;
+}
+
+@keyframes sw-blink {
+    50% {
+        opacity: 0;
+    }
+}
+
+.sw-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    justify-content: center;
+}
+
+.sw-buttons button {
+    font-family: monospace;
+    font-size: 0.95rem;
+    padding: 0.55rem 1.1rem;
+    background: transparent;
+    color: #3ad0ff;
+    border: 1px solid #3ad0ff;
+    border-radius: 0.3rem;
+    cursor: pointer;
+}
+
+.sw-buttons button:hover {
+    background: rgba(58, 208, 255, 0.15);
+}
+
+.sw-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2.5rem;
+    justify-content: center;
+    font-size: 0.85rem;
+    color: #a9bedb;
+}
+
+.sw-controls h3 {
+    margin: 0 0 0.4rem;
+    font-size: 0.95rem;
+    color: #d9e7ff;
+}
+
+.sw-controls ul {
+    margin: 0;
+    padding-left: 1rem;
+    line-height: 1.8;
+}
+
+.sw-controls kbd {
+    border: 1px solid #4a5d7e;
+    border-radius: 3px;
+    padding: 0 0.3rem;
+    margin-right: 0.15rem;
+    background: #101a2c;
+}
+
+.sw-pad-ok {
+    color: #3dff8a;
+    font-weight: normal;
+}
+
+.sw-pad-none {
+    color: #6c7d98;
+    font-weight: normal;
+}
+
+.sw-error {
+    color: #ff4d6a;
+}
