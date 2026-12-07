@@ -1,4 +1,10 @@
 import type { EnemyKind, MissionDef } from './types'
+import type { District } from './city'
+
+export const DISTRICT_NAMES: Record<District, string> = {
+  core: 'Central Dome',
+  industrial: 'Foundry Dome'
+}
 
 export const MISSIONS: MissionDef[] = [
   {
@@ -6,7 +12,8 @@ export const MISSIONS: MissionDef[] = [
     name: 'Night Shift',
     briefing: 'Rogue maintenance drones are shooting up the market district. Ground them.',
     spawns: [{ kind: 'drone', count: 4 }],
-    civilians: 10
+    civilians: 10,
+    district: 'core'
   },
   {
     code: 'SW-02',
@@ -14,17 +21,19 @@ export const MISSIONS: MissionDef[] = [
     briefing: 'Armoured runners are hauling contraband across town. Stop all three before they slip out. Watch the civilian traffic.',
     spawns: [{ kind: 'runner', count: 3 }],
     timeLimit: 100,
-    civilians: 18
+    civilians: 18,
+    district: 'core'
   },
   {
     code: 'SW-03',
     name: 'Rooftop Nests',
-    briefing: 'A gang has bolted gun turrets to the downtown rooftops. Clear the nests and their drone escort.',
+    briefing: 'A gang has bolted gun turrets to the refinery rooftops in the Foundry Dome. Clear the nests and their drone escort.',
     spawns: [
       { kind: 'turret', count: 5 },
       { kind: 'drone', count: 3 }
     ],
-    civilians: 12
+    civilians: 12,
+    district: 'industrial'
   },
   {
     code: 'SW-04',
@@ -32,19 +41,21 @@ export const MISSIONS: MissionDef[] = [
     briefing: 'The district comms relay is under attack. Hold off every wave. If the relay falls, the mission fails.',
     spawns: [{ kind: 'drone', count: 9 }],
     defend: true,
-    civilians: 8
+    civilians: 8,
+    district: 'core'
   },
   {
     code: 'SW-05',
     name: 'Blackout',
-    briefing: 'Power is down across the grid and fast interceptors are using the dark. Runners are moving cargo under their cover.',
+    briefing: 'Power is down across the Foundry Dome and fast interceptors are using the dark. Runners are moving cargo under their cover.',
     spawns: [
       { kind: 'interceptor', count: 4 },
       { kind: 'turret', count: 3 },
       { kind: 'runner', count: 2 }
     ],
     timeLimit: 160,
-    civilians: 14
+    civilians: 14,
+    district: 'industrial'
   },
   {
     code: 'SW-06',
@@ -56,7 +67,8 @@ export const MISSIONS: MissionDef[] = [
       { kind: 'turret', count: 3 }
     ],
     defend: true,
-    civilians: 10
+    civilians: 10,
+    district: 'core'
   }
 ]
 

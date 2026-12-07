@@ -1,4 +1,5 @@
 import type { Vec3 } from './vec3'
+import type { District } from './city'
 
 /** One frame of player intent, already merged from keyboard and gamepad. Axes are -1..1. */
 export interface InputState {
@@ -118,6 +119,7 @@ export interface MissionDef {
   timeLimit?: number // seconds; failing to finish in time fails the mission
   defend?: boolean // a relay tower must survive; spawns arrive in waves
   civilians: number
+  district: District
 }
 
 export interface MissionState {

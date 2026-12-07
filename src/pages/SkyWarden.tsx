@@ -121,6 +121,8 @@ export default function SkyWarden(): ReactElement {
     const engine = new SkyWardenEngine()
     engine.reset()
     engineRef.current = engine
+    // Dev-only handle for poking at the simulation from the browser console.
+    if (import.meta.env.DEV) (window as unknown as { skyWarden?: SkyWardenEngine }).skyWarden = engine
     const renderer = new SceneRenderer(gl, engine)
     const sound = new SoundFx()
     soundRef.current = sound

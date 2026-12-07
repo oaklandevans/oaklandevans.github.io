@@ -7,7 +7,7 @@ import { v3 } from './vec3'
 import { MISSION_INTRO_TIME, SHIP_MAX_HULL, START_LIVES } from './constants'
 import type { City } from './city'
 
-const emptyCity: City = { buildings: [], roadLinesX: [], roadLinesZ: [] }
+const emptyCity: City = { district: 'core', buildings: [], roadLinesX: [], roadLinesZ: [] }
 
 function makeEngine(city?: City): SkyWardenEngine {
   return new SkyWardenEngine({ rng: mulberry32(42), city })
@@ -56,8 +56,8 @@ describe('SkyWardenEngine', () => {
   })
 
   it('takes damage when ramming a building at speed and is pushed out of it', () => {
-    const wall = { minX: -50, maxX: 50, minZ: SPAWN_POINT.z - 40, maxZ: SPAWN_POINT.z - 30, height: 400, hue: 0 }
-    const engine = makeEngine({ buildings: [wall], roadLinesX: [], roadLinesZ: [] })
+    const wall = { minX: -50, maxX: 50, minZ: SPAWN_POINT.z - 40, maxZ: SPAWN_POINT.z - 30, base: 0, height: 400, hue: 0, style: 'office' as const, roof: false }
+    const engine = makeEngine({ district: 'core', buildings: [wall], roadLinesX: [], roadLinesZ: [] })
     engine.start()
     step(engine, 1.5, { forward: 1 })
     const ship = engine.getState().ship
@@ -185,6 +185,26 @@ describe('SkyWardenEngine', () => {
     engine.update(16, { ...neutralInput(), fireMissile: true })
     expect(s.projectiles.filter((p) => p.kind === 'missile')).toHaveLength(1)
     expect(before).toBeGreaterThan(0)
+  })
+
+  it('rebuilds the city when a mission moves to another district', () => {
+    const engine = new SkyWardenEngine({ rng: mulberry32(5) })
+    engine.start()
+    const core = engine.city
+    expect(core.district).toBe('core')
+    const s = engine.getState()
+    // Skip ahead to mission 3, which is in the Foundry Dome.
+    for (let m = 0; m < 2; m++) {
+      s.mission.remaining = 0
+      step(engine, MISSION_INTRO_TIME + 4.5)
+    }
+    expect(engine.getState().mission.def.code).toBe('SW-03')
+    expect(engine.city.district).toBe('industrial')
+    expect(engine.city).not.toBe(core)
+    // Turrets sit on real rooftops of the new district.
+    for (const t of engine.getState().enemies.filter((e) => e.kind === 'turret')) {
+      expect(engine.city.buildings.some((b) => b.roof && Math.abs(b.height + 3 - t.pos.y) < 0.01)).toBe(true)
+    }
   })
 
   it('collects pickups', () => {

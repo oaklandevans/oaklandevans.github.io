@@ -16,7 +16,7 @@ import {
   sub,
   v3
 } from './vec3'
-import type { Building, City } from './city'
+import type { Building, City, District } from './city'
 import { BuildingIndex, RELAY_BLOCK, generateCity, resolveSphereBuilding, roadLine } from './city'
 import { ENEMY_STATS, missionFor } from './missions'
 import type {
@@ -120,8 +120,10 @@ function freshShip(): Ship {
  * read GameState and the per-frame events back out.
  */
 export class SkyWardenEngine {
-  readonly city: City
-  readonly index: BuildingIndex
+  /** Replaced when a mission moves to another district; the renderer watches for that. */
+  city: City
+  index: BuildingIndex
+  private fixedCity: boolean
   private rng: Rng
   private state: GameState
   private events: GameEvent[] = []
@@ -130,7 +132,8 @@ export class SkyWardenEngine {
 
   constructor(options: EngineOptions = {}) {
     this.rng = options.rng ?? defaultRng
-    this.city = options.city ?? generateCity(this.rng)
+    this.fixedCity = !!options.city
+    this.city = options.city ?? generateCity(this.rng, 'core')
     this.index = new BuildingIndex(this.city.buildings)
     this.state = this.initialState()
   }
@@ -167,6 +170,7 @@ export class SkyWardenEngine {
   reset(): void {
     this.state = this.initialState()
     this.events = []
+    this.useDistrict('core')
     this.spawnCivilians(14)
   }
 
@@ -209,6 +213,7 @@ export class SkyWardenEngine {
   private loadMission(index: number): void {
     const s = this.state
     const { def, difficulty } = missionFor(index)
+    this.useDistrict(def.district)
     s.enemies = []
     s.projectiles = []
     s.pickups = []
@@ -238,6 +243,14 @@ export class SkyWardenEngine {
     }
     s.phase = 'briefing'
     s.phaseTimer = MISSION_INTRO_TIME
+  }
+
+  /** Build the district's dome unless we're already in it (or a test pinned the city). */
+  private useDistrict(district: District): void {
+    if (this.fixedCity || this.city.district === district) return
+    this.city = generateCity(this.rng, district)
+    this.index = new BuildingIndex(this.city.buildings)
+    this.usedRoofs.clear()
   }
 
   private spawnWave(spawns: MissionSpawn[]): void {
@@ -571,8 +584,9 @@ export class SkyWardenEngine {
   private usedRoofs = new Set<Building>()
 
   private pickRoof(): Building {
-    const tall = this.city.buildings.filter((b) => b.height > 70 && !this.usedRoofs.has(b))
-    const pool = tall.length > 0 ? tall : this.city.buildings
+    const roofs = this.city.buildings.filter((b) => b.roof && b.maxX - b.minX > 10 && b.maxZ - b.minZ > 10)
+    const tall = roofs.filter((b) => b.height > (this.city.district === 'core' ? 70 : 25) && b.height < DOME_CEILING - 40 && !this.usedRoofs.has(b))
+    const pool = tall.length > 0 ? tall : roofs.length > 0 ? roofs : this.city.buildings
     const roof = pool[Math.floor(this.rng() * pool.length)]
     this.usedRoofs.add(roof)
     return roof

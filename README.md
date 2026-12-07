@@ -28,9 +28,10 @@ A faithful clone of the 1979 arcade classic — rotate and thrust your ship with
 
 ## 🚁 Sky Warden
 
-An original 3D flight shooter: pilot a police VTOL gunship over a neon city sealed under a glass dome. Hover, strafe and climb between the towers, lock on to hostile drones, rooftop turrets and smuggler cars, and keep your fire off the civilian traffic below. Built with Three.js.
+An original 3D flight shooter: pilot a police VTOL gunship over a neon city sealed under a glass dome. Hover, strafe and climb between the towers, lock on to hostile drones, rooftop turrets and smuggler cars, and keep your fire off the civilian traffic below. Built with Three.js, with a bloom pass for the neon and lighting.
 
 ### Features
+- **Two Districts**: The smoggy Central Dome is a canyon of stepped skyscrapers, skybridges, neon blade signs, billboards, searchlights and airborne traffic lanes; the Foundry Dome is a sprawl of storage tanks, flaring smokestacks and pipe racks under orange haze.
 - **VTOL Flight Model**: Thrust forward, strafe, turn and climb independently, with drag and collision damage when you clip a building.
 - **Weapons & Targeting**: A rapid-fire cannon that leads a locked target, plus a limited stock of homing missiles. Hostiles ahead are auto-targeted, and you can cycle targets by hand.
 - **Six Missions**: Patrol, timed intercepts, turret clearing and relay-tower defence. They loop with rising difficulty.

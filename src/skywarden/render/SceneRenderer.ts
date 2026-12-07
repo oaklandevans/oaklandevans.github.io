@@ -1,14 +1,18 @@
 import * as THREE from 'three'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import type { SkyWardenEngine } from '../engine/SkyWardenEngine'
 import { BEACON_HEIGHT } from '../engine/SkyWardenEngine'
-import { mulberry32 } from '../engine/rng'
-import type { Building, City } from '../engine/city'
+import type { City } from '../engine/city'
 import type { GameEvent, GameState } from '../engine/types'
-import { CITY_HALF, DOME_CEILING, GRID_BLOCKS } from '../engine/constants'
+import { CITY_HALF, DOME_CEILING } from '../engine/constants'
 import { add, forwardFromYaw, scale, v3 } from '../engine/vec3'
 import type { Vec3 } from '../engine/vec3'
 import { buildBeacon, buildEnemy, buildGunship, buildPickup, buildProjectile } from './models'
-import { glowTexture, roadTexture, windowTexture } from './textures'
+import { glowTexture } from './textures'
+import { CityWorld } from './world'
 
 interface Particle {
   sprite: THREE.Sprite
@@ -16,6 +20,7 @@ interface Particle {
   life: number
   maxLife: number
   grow: number
+  fade: number // peak opacity
 }
 
 /** Where the HUD overlay should draw the current target, in CSS pixels. */
@@ -28,14 +33,19 @@ export interface TargetScreenInfo {
   locked: boolean
 }
 
-const FOG_COLOR = 0x070b18
 const tmp = new THREE.Vector3()
+const MAX_PARTICLES = 700
 
 /** Three.js view of the engine state. Owns the WebGL context; call dispose() when done. */
 export class SceneRenderer {
   readonly renderer: THREE.WebGLRenderer
   readonly camera: THREE.PerspectiveCamera
   private scene = new THREE.Scene()
+  private composer: EffectComposer
+  private bloom: UnrealBloomPass
+  private fog: THREE.FogExp2
+  private hemi: THREE.HemisphereLight
+  private world: CityWorld | null = null
   private ship = buildGunship()
   private enemyMeshes = new Map<number, THREE.Group>()
   private projectileMeshes = new Map<number, THREE.Mesh>()
@@ -43,7 +53,10 @@ export class SceneRenderer {
   private beacon = buildBeacon(BEACON_HEIGHT)
   private particles: Particle[] = []
   private glow = glowTexture()
-  private roofLights!: THREE.Points
+  private smokeTimer = 0
+  // Adaptive quality: if frames stay slow, drop resolution, then the glow pass.
+  private slowTime = 0
+  private quality = 2
   private camPos = new THREE.Vector3()
   private camLook = new THREE.Vector3()
   private camInit = false
@@ -53,99 +66,160 @@ export class SceneRenderer {
     private canvas: HTMLCanvasElement,
     private engine: SkyWardenEngine
   ) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-    this.renderer.setClearColor(FOG_COLOR)
-    this.camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.5, 2600)
-    this.scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0019)
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.15
+    this.camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.5, 3200)
+    this.fog = new THREE.FogExp2(0x000000, 0.002)
+    this.scene.fog = this.fog
 
-    this.scene.add(new THREE.HemisphereLight(0x6f88c8, 0x10121a, 1.4))
-    const moon = new THREE.DirectionalLight(0xa8c4ff, 1.1)
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 1)
+    this.scene.add(this.hemi)
+    const moon = new THREE.DirectionalLight(0x9fb4ff, 0.45)
     moon.position.set(0.4, 1, 0.3)
     this.scene.add(moon)
 
-    this.buildCity(engine.city)
     this.buildDome()
+    this.buildStars()
     this.scene.add(this.ship.group)
     this.beacon.group.visible = false
     this.scene.add(this.beacon.group)
+
+    this.composer = new EffectComposer(this.renderer)
+    this.composer.addPass(new RenderPass(this.scene, this.camera))
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.55, 0.78)
+    this.composer.addPass(this.bloom)
+    this.composer.addPass(new OutputPass())
+    this.syncWorld()
   }
 
   // ------------------------------------------------------------ static world
 
-  private buildCity(city: City): void {
-    const rng = mulberry32(7)
-    const tex = windowTexture(rng)
-    const mat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true })
-    const geo = cityGeometry(city.buildings)
-    const mesh = new THREE.Mesh(geo, mat)
-    this.scene.add(mesh)
-    this.disposables.push(tex, mat, geo)
-
-    // Ground: the road grid exactly covers the city; a plain apron surrounds it.
-    const road = roadTexture()
-    road.repeat.set(GRID_BLOCKS, GRID_BLOCKS)
-    const groundGeo = new THREE.PlaneGeometry(CITY_HALF * 2, CITY_HALF * 2)
-    const ground = new THREE.Mesh(groundGeo, new THREE.MeshBasicMaterial({ map: road }))
-    ground.rotation.x = -Math.PI / 2
-    this.scene.add(ground)
-    const apron = new THREE.Mesh(new THREE.PlaneGeometry(CITY_HALF * 5, CITY_HALF * 5), new THREE.MeshBasicMaterial({ color: 0x0b0d14 }))
-    apron.rotation.x = -Math.PI / 2
-    apron.position.y = -0.2
-    this.scene.add(apron)
-    this.disposables.push(road, groundGeo)
-
-    // Blinking aviation lights on the tallest towers.
-    const tall = city.buildings.filter((b) => b.height > 150)
-    const pts = new Float32Array(tall.length * 3)
-    tall.forEach((b, i) => {
-      pts[i * 3] = (b.minX + b.maxX) / 2
-      pts[i * 3 + 1] = b.height + 1.5
-      pts[i * 3 + 2] = (b.minZ + b.maxZ) / 2
-    })
-    const lightGeo = new THREE.BufferGeometry()
-    lightGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3))
-    this.roofLights = new THREE.Points(
-      lightGeo,
-      new THREE.PointsMaterial({ color: 0xff3030, size: 6, map: this.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
-    )
-    this.scene.add(this.roofLights)
-    this.disposables.push(lightGeo)
+  /** Build (or rebuild, after a district change) the city scenery and its lighting mood. */
+  private syncWorld(): void {
+    const city: City = this.engine.city
+    if (this.world?.city === city) return
+    if (this.world) {
+      this.scene.remove(this.world.group)
+      this.world.dispose()
+    }
+    this.world = new CityWorld(city, this.glow)
+    this.scene.add(this.world.group)
+    const t = this.world.theme
+    this.fog.color.setHex(t.fog)
+    this.fog.density = t.fogDensity
+    this.scene.background = new THREE.Color(t.fog)
+    this.hemi.color.setHex(t.hemiSky)
+    this.hemi.groundColor.setHex(t.hemiGround)
+    this.hemi.intensity = t.hemiIntensity
   }
 
+  /** The dome: a lattice of steel ribs and rings, with lamps along the lowest ring. */
   private buildDome(): void {
     const r = CITY_HALF * 1.45
-    const geo = new THREE.SphereGeometry(r, 36, 12, 0, Math.PI * 2, 0, Math.PI / 2)
-    const wire = new THREE.LineSegments(
-      new THREE.WireframeGeometry(geo),
-      new THREE.LineBasicMaterial({ color: 0x3ad0ff, transparent: true, opacity: 0.18, fog: false })
-    )
-    wire.scale.y = (DOME_CEILING + 120) / r
-    this.scene.add(wire)
-    this.disposables.push(geo)
+    const squash = (DOME_CEILING + 120) / r
+    const ribs: THREE.BufferGeometry[] = []
+    const ribCount = 28
+    for (let i = 0; i < ribCount; i++) {
+      const a = (i / ribCount) * Math.PI * 2
+      const pts: THREE.Vector3[] = []
+      for (let k = 0; k <= 24; k++) {
+        const t = (k / 24) * (Math.PI / 2)
+        pts.push(new THREE.Vector3(Math.cos(a) * Math.cos(t) * r, Math.sin(t) * r * squash, Math.sin(a) * Math.cos(t) * r))
+      }
+      ribs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 3.2, 5, false))
+    }
+    for (const lat of [0.12, 0.32, 0.55, 0.8]) {
+      const rr = Math.cos(lat * (Math.PI / 2)) * r
+      const y = Math.sin(lat * (Math.PI / 2)) * r * squash
+      ribs.push(new THREE.TorusGeometry(rr, 2.6, 5, 96).rotateX(Math.PI / 2).translate(0, y, 0))
+    }
+    const geos = ribs
+    const frame = new THREE.Group()
+    const mat = new THREE.MeshLambertMaterial({ color: 0x3c4250, emissive: 0x0c1018 })
+    for (const g of geos) frame.add(new THREE.Mesh(g, mat))
+    this.disposables.push(mat, ...geos)
+    this.scene.add(frame)
+
+    // Faint glass skin so the dome reads as a surface, not just a cage.
+    const glassGeo = new THREE.SphereGeometry(r, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, squash, 1)
+    const glassMat = new THREE.MeshBasicMaterial({ color: 0x6fa8d8, transparent: true, opacity: 0.05, side: THREE.BackSide, depthWrite: false })
+    this.scene.add(new THREE.Mesh(glassGeo, glassMat))
+    this.disposables.push(glassGeo, glassMat)
+
+    // Ring of lamps around the base of the dome.
+    const lamps: number[] = []
+    for (let i = 0; i < 120; i++) {
+      const a = (i / 120) * Math.PI * 2
+      const lat = 0.12 * (Math.PI / 2)
+      lamps.push(Math.cos(a) * Math.cos(lat) * r, Math.sin(lat) * r * squash - 4, Math.sin(a) * Math.cos(lat) * r)
+    }
+    const lampGeo = new THREE.BufferGeometry()
+    lampGeo.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3))
+    const lampMat = new THREE.PointsMaterial({ color: new THREE.Color(0xbfe6ff).multiplyScalar(1.8), size: 9, map: this.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
+    this.scene.add(new THREE.Points(lampGeo, lampMat))
+    this.disposables.push(lampGeo, lampMat)
+  }
+
+  /** Stars beyond the dome; unfogged so they show through the smog straight overhead. */
+  private buildStars(): void {
+    const pos: number[] = []
+    for (let i = 0; i < 1800; i++) {
+      const u = Math.random()
+      const a = Math.random() * Math.PI * 2
+      const elev = Math.asin(0.15 + u * 0.85)
+      const d = 2900
+      pos.push(Math.cos(a) * Math.cos(elev) * d, Math.sin(elev) * d, Math.sin(a) * Math.cos(elev) * d)
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 })
+    this.scene.add(new THREE.Points(geo, mat))
+    this.disposables.push(geo, mat)
   }
 
   // ------------------------------------------------------------ per frame
 
   resize(width: number, height: number): void {
     this.renderer.setSize(width, height, false)
+    this.composer.setSize(width, height)
+    this.bloom.resolution.set(width / 2, height / 2)
     this.camera.aspect = width / Math.max(1, height)
     this.camera.updateProjectionMatrix()
   }
 
   render(dt: number): TargetScreenInfo | null {
+    this.adaptQuality(dt)
     const state = this.engine.getState()
+    this.syncWorld()
     this.spawnEffects(this.engine.getEvents())
     this.syncShip(state)
     this.syncEnemies(state)
     this.syncProjectiles(state)
     this.syncPickups(state)
     this.syncBeacon(state)
+    this.emitSmoke(dt)
     this.updateParticles(dt)
     this.updateCamera(state, dt)
-    ;(this.roofLights.material as THREE.PointsMaterial).opacity = Math.sin(state.time * 3) > 0 ? 1 : 0.15
-    this.renderer.render(this.scene, this.camera)
+    this.world?.update(state.time)
+    this.composer.render(dt)
     return this.targetInfo(state)
+  }
+
+  private adaptQuality(dt: number): void {
+    if (this.quality === 0 || dt <= 0 || document.hidden) return
+    this.slowTime = dt > 1 / 38 ? this.slowTime + dt : Math.max(0, this.slowTime - dt * 0.5)
+    if (this.slowTime < 3) return
+    this.slowTime = 0
+    this.quality -= 1
+    if (this.quality === 1) {
+      this.renderer.setPixelRatio(1)
+      const size = this.renderer.getSize(new THREE.Vector2())
+      this.resize(size.x, size.y)
+    } else {
+      this.bloom.enabled = false
+    }
   }
 
   private syncShip(state: GameState): void {
@@ -157,8 +231,10 @@ export class SceneRenderer {
     const blink = Math.floor(state.time * 6) % 2 === 0
     this.ship.lights[0].visible = blink
     this.ship.lights[1].visible = !blink
+    this.ship.strobe.visible = state.time % 1.2 < 0.08
     const flicker = 0.75 + Math.random() * 0.25
     for (const t of this.ship.thrusters) (t.material as THREE.MeshBasicMaterial).opacity = flicker
+    for (const fan of this.ship.fans) fan.rotation.y += 0.9
   }
 
   private syncEnemies(state: GameState): void {
@@ -256,14 +332,33 @@ export class SceneRenderer {
     }
   }
 
-  private addParticle(pos: Vec3, color: number, size: number, life: number, vel: THREE.Vector3, grow: number): void {
-    if (this.particles.length > 600) return
-    const mat = new THREE.SpriteMaterial({ map: this.glow, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+  private addParticle(pos: Vec3, color: number, size: number, life: number, vel: THREE.Vector3, grow: number, smoke = false): void {
+    if (this.particles.length > MAX_PARTICLES) return
+    const mat = new THREE.SpriteMaterial({
+      map: this.glow,
+      color,
+      transparent: true,
+      blending: smoke ? THREE.NormalBlending : THREE.AdditiveBlending,
+      depthWrite: false,
+      opacity: smoke ? 0.35 : 1
+    })
     const sprite = new THREE.Sprite(mat)
     sprite.position.set(pos.x, pos.y, pos.z)
     sprite.scale.setScalar(size)
     this.scene.add(sprite)
-    this.particles.push({ sprite, vel, life, maxLife: life, grow })
+    this.particles.push({ sprite, vel, life, maxLife: life, grow, fade: smoke ? 0.35 : 1 })
+  }
+
+  /** Smoke drifting up from smokestacks near the camera, plus a trail behind burning wrecks. */
+  private emitSmoke(dt: number): void {
+    this.smokeTimer -= dt
+    if (this.smokeTimer > 0 || !this.world) return
+    this.smokeTimer = 0.12
+    for (const top of this.world.stackTops) {
+      if (top.distanceTo(this.camera.position) > 900) continue
+      const vel = new THREE.Vector3(6 + Math.random() * 4, 9 + Math.random() * 5, 2 + Math.random() * 3)
+      this.addParticle(top, 0x4a4038, 8, 5, vel, 9, true)
+    }
   }
 
   private updateParticles(dt: number): void {
@@ -277,7 +372,7 @@ export class SceneRenderer {
       p.sprite.position.addScaledVector(p.vel, dt)
       p.vel.multiplyScalar(Math.exp(-2 * dt))
       p.sprite.scale.addScalar(p.grow * dt)
-      p.sprite.material.opacity = p.life / p.maxLife
+      p.sprite.material.opacity = (p.life / p.maxLife) * p.fade
       return true
     })
   }
@@ -343,7 +438,9 @@ export class SceneRenderer {
     for (const p of this.particles) p.sprite.material.dispose()
     this.scene.traverse((o) => disposeObject(o))
     for (const d of this.disposables) d.dispose()
+    this.world?.dispose()
     this.glow.dispose()
+    this.composer.dispose()
     this.renderer.dispose()
   }
 }
@@ -357,47 +454,3 @@ function disposeObject(obj: THREE.Object3D): void {
 
 // Projectile geometries are shared module-level singletons; everything else is per-object.
 const isShared = (g: THREE.BufferGeometry): boolean => g.userData.shared === true
-
-/**
- * All buildings as one mesh. Side faces get UVs in window-units so the facade texture tiles at a
- * constant size whatever the tower's dimensions; roofs sample the dark bottom row.
- */
-export function cityGeometry(buildings: Building[]): THREE.BufferGeometry {
-  const positions: number[] = []
-  const uvs: number[] = []
-  const colors: number[] = []
-  const WIN = 4 // world units per window cell
-  const color = new THREE.Color()
-
-  const quad = (a: number[], b: number[], c: number[], d: number[], uv: number[][], shade: number): void => {
-    for (const idx of [0, 1, 2, 0, 2, 3]) {
-      const p = [a, b, c, d][idx]
-      positions.push(p[0], p[1], p[2])
-      uvs.push(uv[idx][0], uv[idx][1])
-      colors.push(color.r * shade, color.g * shade, color.b * shade)
-    }
-  }
-
-  for (const b of buildings) {
-    color.setHSL(0.55 + b.hue * 0.5, 0.35, 0.72)
-    const { minX: x0, maxX: x1, minZ: z0, maxZ: z1, height: h } = b
-    const u = (len: number): number => len / (WIN * 8)
-    const vTop = h / (WIN * 8)
-    const sides: [number[], number[], number[], number[], number, number][] = [
-      [[x0, 0, z1], [x1, 0, z1], [x1, h, z1], [x0, h, z1], u(x1 - x0), 1], // +z
-      [[x1, 0, z0], [x0, 0, z0], [x0, h, z0], [x1, h, z0], u(x1 - x0), 0.75], // -z
-      [[x1, 0, z1], [x1, 0, z0], [x1, h, z0], [x1, h, z1], u(z1 - z0), 0.9], // +x
-      [[x0, 0, z0], [x0, 0, z1], [x0, h, z1], [x0, h, z0], u(z1 - z0), 0.65] // -x
-    ]
-    for (const [a, bb, c, d, uLen, shade] of sides) {
-      quad(a, bb, c, d, [[0, 0], [uLen, 0], [uLen, vTop], [0, vTop]], shade)
-    }
-    const roofUv = [[0.01, 0.01], [0.02, 0.01], [0.02, 0.02], [0.01, 0.02]]
-    quad([x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z0], roofUv, 0.35)
-  }
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-  return geo
-}
