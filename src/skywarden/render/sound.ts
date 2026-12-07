@@ -33,6 +33,7 @@ export class SoundFx {
               this.tone(180, 90, 0.06, 'square', 0.05)
             }
           } else if (ev.kind === 'missile') this.burst(0.5, 1800, 0.12)
+          else if (ev.kind === 'rocket') this.burst(0.7, 900, 0.1)
           else this.tone(520, 260, 0.12, 'sawtooth', 0.025)
           break
         case 'explosion':
@@ -49,6 +50,13 @@ export class SoundFx {
           break
         case 'civilianHit':
           this.tone(300, 150, 0.4, 'triangle', 0.08)
+          break
+        case 'checkpoint':
+          this.tone(880, 1760, 0.22, 'sine', 0.07)
+          break
+        case 'convoy':
+          if (ev.outcome === 'arrived') this.tone(660, 990, 0.3, 'triangle', 0.07)
+          else this.tone(220, 70, 0.6, 'sawtooth', 0.06)
           break
         default:
           break

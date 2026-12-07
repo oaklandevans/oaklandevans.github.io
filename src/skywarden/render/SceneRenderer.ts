@@ -7,11 +7,12 @@ import type { SkyWardenEngine } from '../engine/SkyWardenEngine'
 import { BEACON_HEIGHT } from '../engine/SkyWardenEngine'
 import type { City } from '../engine/city'
 import type { GameEvent, GameState } from '../engine/types'
-import { CITY_HALF, DOME_CEILING } from '../engine/constants'
+import { CHECKPOINT_RADIUS, CITY_HALF, DOME_CEILING } from '../engine/constants'
 import { add, forwardFromYaw, scale, v3 } from '../engine/vec3'
 import type { Vec3 } from '../engine/vec3'
-import { buildBeacon, buildEnemy, buildGunship, buildPickup, buildProjectile } from './models'
-import { glowTexture } from './textures'
+import { mulberry32 } from '../engine/rng'
+import { buildBeacon, buildCheckpoint, buildEnemy, buildGunship, buildPickup, buildProjectile } from './models'
+import { glowTexture, planetTexture } from './textures'
 import { CityWorld } from './world'
 
 interface Particle {
@@ -33,6 +34,20 @@ export interface TargetScreenInfo {
   locked: boolean
 }
 
+/** Where to point the player next: the next checkpoint, the structure to defend, the convoy... */
+export interface WaypointScreenInfo {
+  x: number
+  y: number
+  onScreen: boolean
+  distance: number
+  label: string
+}
+
+export interface OverlayInfo {
+  target: TargetScreenInfo | null
+  waypoint: WaypointScreenInfo | null
+}
+
 const tmp = new THREE.Vector3()
 const MAX_PARTICLES = 700
 
@@ -51,6 +66,10 @@ export class SceneRenderer {
   private projectileMeshes = new Map<number, THREE.Mesh>()
   private pickupMeshes = new Map<number, THREE.Group>()
   private beacon = buildBeacon(BEACON_HEIGHT)
+  private dome = new THREE.Group()
+  private space = new THREE.Group() // planet and the stars below the horizon, for the open shipyard
+  private checkpointMeshes: THREE.Group[] = []
+  private checkpointSource: Vec3[] | null = null
   private particles: Particle[] = []
   private glow = glowTexture()
   private smokeTimer = 0
@@ -82,6 +101,7 @@ export class SceneRenderer {
 
     this.buildDome()
     this.buildStars()
+    this.buildSpace()
     this.scene.add(this.ship.group)
     this.beacon.group.visible = false
     this.scene.add(this.beacon.group)
@@ -113,6 +133,8 @@ export class SceneRenderer {
     this.hemi.color.setHex(t.hemiSky)
     this.hemi.groundColor.setHex(t.hemiGround)
     this.hemi.intensity = t.hemiIntensity
+    this.dome.visible = t.dome
+    this.space.visible = !t.dome
   }
 
   /** The dome: a lattice of steel ribs and rings, with lamps along the lowest ring. */
@@ -140,12 +162,13 @@ export class SceneRenderer {
     const mat = new THREE.MeshLambertMaterial({ color: 0x3c4250, emissive: 0x0c1018 })
     for (const g of geos) frame.add(new THREE.Mesh(g, mat))
     this.disposables.push(mat, ...geos)
-    this.scene.add(frame)
+    this.dome.add(frame)
+    this.scene.add(this.dome)
 
     // Faint glass skin so the dome reads as a surface, not just a cage.
     const glassGeo = new THREE.SphereGeometry(r, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, squash, 1)
     const glassMat = new THREE.MeshBasicMaterial({ color: 0x6fa8d8, transparent: true, opacity: 0.05, side: THREE.BackSide, depthWrite: false })
-    this.scene.add(new THREE.Mesh(glassGeo, glassMat))
+    this.dome.add(new THREE.Mesh(glassGeo, glassMat))
     this.disposables.push(glassGeo, glassMat)
 
     // Ring of lamps around the base of the dome.
@@ -158,8 +181,40 @@ export class SceneRenderer {
     const lampGeo = new THREE.BufferGeometry()
     lampGeo.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3))
     const lampMat = new THREE.PointsMaterial({ color: new THREE.Color(0xbfe6ff).multiplyScalar(1.8), size: 9, map: this.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
-    this.scene.add(new THREE.Points(lampGeo, lampMat))
+    this.dome.add(new THREE.Points(lampGeo, lampMat))
     this.disposables.push(lampGeo, lampMat)
+  }
+
+  /** The shipyard hangs in open space over an ocean planet; stars fill the sky below the deck too. */
+  private buildSpace(): void {
+    const rng = mulberry32(7)
+    const radius = 1300
+    const tex = planetTexture(rng)
+    const geo = new THREE.SphereGeometry(radius, 64, 32)
+    const mat = new THREE.MeshLambertMaterial({ map: tex, fog: false, emissive: 0x050a14 })
+    const planet = new THREE.Mesh(geo, mat)
+    planet.position.set(-1500, -900, -2400)
+    planet.rotation.set(0.35, 0.8, 0.15)
+    this.space.add(planet)
+    const haloMat = new THREE.SpriteMaterial({ map: this.glow, color: 0x4aa0ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+    const halo = new THREE.Sprite(haloMat)
+    halo.position.copy(planet.position)
+    halo.scale.setScalar(radius * 2.5)
+    this.space.add(halo)
+    const pos: number[] = []
+    for (let i = 0; i < 1400; i++) {
+      const a = rng() * Math.PI * 2
+      const elev = Math.asin(-1 + rng() * 1.2)
+      const d = 2900
+      pos.push(Math.cos(a) * Math.cos(elev) * d, Math.sin(elev) * d, Math.sin(a) * Math.cos(elev) * d)
+    }
+    const starGeo = new THREE.BufferGeometry()
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8 })
+    this.space.add(new THREE.Points(starGeo, starMat))
+    this.disposables.push(tex, geo, mat, haloMat, starGeo, starMat)
+    this.space.visible = false
+    this.scene.add(this.space)
   }
 
   /** Stars beyond the dome; unfogged so they show through the smog straight overhead. */
@@ -189,7 +244,7 @@ export class SceneRenderer {
     this.camera.updateProjectionMatrix()
   }
 
-  render(dt: number): TargetScreenInfo | null {
+  render(dt: number): OverlayInfo {
     this.adaptQuality(dt)
     const state = this.engine.getState()
     this.syncWorld()
@@ -199,12 +254,13 @@ export class SceneRenderer {
     this.syncProjectiles(state)
     this.syncPickups(state)
     this.syncBeacon(state)
+    this.syncCheckpoints(state)
     this.emitSmoke(dt)
     this.updateParticles(dt)
     this.updateCamera(state, dt)
     this.world?.update(state.time)
     this.composer.render(dt)
-    return this.targetInfo(state)
+    return { target: this.targetInfo(state), waypoint: this.waypointInfo(state) }
   }
 
   private adaptQuality(dt: number): void {
@@ -251,10 +307,20 @@ export class SceneRenderer {
       if (e.kind === 'turret') {
         const head = mesh.getObjectByName('head')
         if (head) head.rotation.y = e.yaw
-      } else {
+      } else if (e.kind !== 'depot') {
         mesh.rotation.y = e.yaw
       }
       if (e.kind === 'drone') mesh.children[1].rotation.z = state.time * 4
+      if (e.kind === 'tank') {
+        // The hull follows the road; the turret tracks the gunship.
+        const head = mesh.getObjectByName('head')
+        const aim = Math.atan2(-(state.ship.pos.x - e.pos.x), -(state.ship.pos.z - e.pos.z))
+        if (head) head.rotation.y = aim - e.yaw
+      }
+      if (e.kind === 'depot') {
+        const lamp = mesh.getObjectByName('lamp')
+        if (lamp) lamp.visible = (state.time + e.id * 0.37) % 1 < 0.5
+      }
     }
     this.prune(this.enemyMeshes, seen)
   }
@@ -273,6 +339,7 @@ export class SceneRenderer {
       tmp.set(p.pos.x + p.vel.x, p.pos.y + p.vel.y, p.pos.z + p.vel.z)
       mesh.lookAt(tmp)
       if (p.kind === 'missile' && Math.random() < 0.8) this.addParticle(p.pos, 0xbfc8d8, 2.5, 0.6, new THREE.Vector3(), 2)
+      if (p.kind === 'rocket' && Math.random() < 0.8) this.addParticle(p.pos, 0xff9a50, 3, 0.5, new THREE.Vector3(), 3)
     }
     this.prune(this.projectileMeshes, seen, false)
   }
@@ -304,6 +371,37 @@ export class SceneRenderer {
     ;(this.beacon.top.material as THREE.MeshBasicMaterial).color.setHSL(0.33 * frac, 1, 0.55)
   }
 
+  /** Patrol rings: the next one bright and pulsing, the one after faint, the rest hidden. */
+  private syncCheckpoints(state: GameState): void {
+    const cps = state.mission.checkpoints
+    if (cps !== this.checkpointSource) {
+      for (const m of this.checkpointMeshes) {
+        this.scene.remove(m)
+        disposeObject(m, true)
+      }
+      this.checkpointMeshes = cps.map((cp, i) => {
+        const g = buildCheckpoint(CHECKPOINT_RADIUS)
+        g.position.set(cp.x, cp.y, cp.z)
+        const next = cps[i + 1] ?? (i > 0 ? v3(cp.x * 2 - cps[i - 1].x, cp.y, cp.z * 2 - cps[i - 1].z) : v3(cp.x, cp.y, cp.z - 1))
+        g.lookAt(next.x, next.y, next.z)
+        this.scene.add(g)
+        return g
+      })
+      this.checkpointSource = cps
+    }
+    const k = state.mission.checkpointIndex
+    const playing = state.phase !== 'ready' && state.phase !== 'gameOver'
+    this.checkpointMeshes.forEach((g, i) => {
+      g.visible = playing && (i === k || i === k + 1)
+      const pulse = i === k ? 1 + Math.sin(state.time * 5) * 0.06 : 0.85
+      g.scale.setScalar(pulse)
+      g.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined
+        if (m) m.opacity = (o.userData.baseOpacity ?? 1) * (i === k ? 1 : 0.3)
+      })
+    })
+  }
+
   private prune<T extends THREE.Object3D>(map: Map<number, T>, seen: Set<number>, disposeGeometry = true): void {
     for (const [id, obj] of map) {
       if (seen.has(id)) continue
@@ -322,6 +420,15 @@ export class SceneRenderer {
           const vel = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).multiplyScalar(40 * ev.size)
           const color = Math.random() < 0.5 ? 0xff9a3a : 0xffd060
           this.addParticle(ev.pos, color, (3 + Math.random() * 4) * ev.size, 0.6 + Math.random() * 0.6, vel, 6)
+        }
+      } else if (ev.type === 'checkpoint') {
+        const passed = this.engine.getState().mission
+        const cp = passed.checkpoints[passed.checkpointIndex - 1]
+        if (cp) {
+          for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * Math.PI * 2
+            this.addParticle(cp, 0x6af0ff, 4, 0.7, new THREE.Vector3(Math.cos(a) * 40, Math.sin(a) * 40, 0), 4)
+          }
         }
       } else if (ev.type === 'spark') {
         for (let i = 0; i < 4; i++) {
@@ -434,7 +541,56 @@ export class SceneRenderer {
     }
   }
 
+  private waypointInfo(state: GameState): WaypointScreenInfo | null {
+    const s = state.ship
+    if (!s.alive || state.phase === 'ready' || state.phase === 'gameOver') return null
+    const m = state.mission
+    let point: Vec3 | null = null
+    let label = ''
+    if (m.def.objective === 'patrol' && m.checkpointIndex < m.checkpoints.length) {
+      point = m.checkpoints[m.checkpointIndex]
+      label = `CHECKPOINT ${m.checkpointIndex + 1}`
+    } else if (m.def.objective === 'defend' && state.beacon) {
+      point = v3(state.beacon.pos.x, BEACON_HEIGHT * 0.6, state.beacon.pos.z)
+      label = state.beacon.name
+    } else if (m.def.objective === 'escort') {
+      const lead = state.enemies.find((e) => e.kind === 'convoy')
+      if (lead) {
+        point = lead.pos
+        label = 'CONVOY'
+      }
+    }
+    if (!point) {
+      // Otherwise: the nearest objective hostile, unless it's already bracketed as the target.
+      let best = Infinity
+      for (const e of state.enemies) {
+        if (!e.objective || e.id === s.targetId) continue
+        const d = (e.pos.x - s.pos.x) ** 2 + (e.pos.z - s.pos.z) ** 2
+        if (d < best) {
+          best = d
+          point = e.pos
+          label = e.kind === 'depot' ? 'DEPOT' : e.kind === 'runner' ? 'RUNNER' : e.kind === 'carrier' ? 'CARRIER' : 'HOSTILE'
+        }
+      }
+    }
+    if (!point) return null
+    tmp.set(point.x, point.y, point.z).project(this.camera)
+    const w = this.canvas.clientWidth
+    const h = this.canvas.clientHeight
+    const onScreen = tmp.z < 1 && Math.abs(tmp.x) <= 0.95 && Math.abs(tmp.y) <= 0.95
+    const sx = tmp.z < 1 ? tmp.x : -tmp.x
+    const sy = tmp.z < 1 ? tmp.y : -tmp.y
+    return {
+      x: ((sx + 1) / 2) * w,
+      y: ((1 - sy) / 2) * h,
+      onScreen,
+      distance: Math.round(Math.hypot(point.x - s.pos.x, point.y - s.pos.y, point.z - s.pos.z)),
+      label
+    }
+  }
+
   dispose(): void {
+    for (const m of this.checkpointMeshes) disposeObject(m, true)
     for (const p of this.particles) p.sprite.material.dispose()
     this.scene.traverse((o) => disposeObject(o))
     for (const d of this.disposables) d.dispose()
@@ -445,10 +601,11 @@ export class SceneRenderer {
   }
 }
 
-function disposeObject(obj: THREE.Object3D): void {
+function disposeObject(obj: THREE.Object3D, materials = false): void {
   obj.traverse((o) => {
     const m = o as THREE.Mesh
     if (m.geometry && !isShared(m.geometry)) m.geometry.dispose()
+    if (materials && m.material) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.dispose()
   })
 }
 

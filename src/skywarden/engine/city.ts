@@ -14,6 +14,12 @@ export type BuildingStyle =
   | 'tank' // cylindrical storage tank (box is its bounding square)
   | 'stack' // smokestack (box is its bounding square)
   | 'pipe' // elevated pipe rack spanning a road
+  | 'greenhouse' // low glass hall with grow lights
+  | 'silo' // grain silo (box is its bounding square)
+  | 'rock' // canyon mesa, or a rock span roofing a road tunnel
+  | 'hangar' // shipyard hangar
+  | 'hull' // a docked ship, held up on pylons
+  | 'gantry' // shipyard crane tower or pylon
 
 /** Axis-aligned solid box from `base` up to `height` (both world y). */
 export interface Building {
@@ -29,12 +35,22 @@ export interface Building {
   roof: boolean
 }
 
-/** Districts are separate domes with their own look; missions say which one they're in. */
-export type District = 'core' | 'industrial'
+/** Districts are separate domes (or, for the finale, the open shipyard); missions say which. */
+export type District = 'core' | 'industrial' | 'agri' | 'mining' | 'orbit'
+
+/** A crop field: flat ground decoration, no collision. */
+export interface Field {
+  minX: number
+  maxX: number
+  minZ: number
+  maxZ: number
+  crop: number // 0..1, picks the crop colour
+}
 
 export interface City {
   district: District
   buildings: Building[]
+  fields: Field[]
   /** Road centrelines: x positions of north–south roads and z positions of east–west roads. */
   roadLinesX: number[]
   roadLinesZ: number[]
@@ -77,6 +93,7 @@ const box = (
  */
 export function generateCity(rng: Rng, district: District = 'core'): City {
   const buildings: Building[] = []
+  const fields: Field[] = []
   const blocks: BlockInfo[] = []
   const half = ROAD_WIDTH / 2
   const size = BLOCK_SIZE - ROAD_WIDTH
@@ -90,15 +107,33 @@ export function generateCity(rng: Rng, district: District = 'core'): City {
       // 0 at the centre, 1 at the edge
       const edge = Math.min(1, Math.hypot(x0 + size / 2, z0 + size / 2) / CITY_HALF)
       const before = buildings.length
-      if (district === 'core') coreBlock(buildings, rng, x0, z0, size, edge)
-      else industrialBlock(buildings, rng, x0, z0, size, edge)
-      info.footings = buildings.slice(before).filter((b) => b.base === 0 && (b.style === 'office' || b.style === 'ribbon' || b.style === 'industrial'))
+      switch (district) {
+        case 'core':
+          coreBlock(buildings, rng, x0, z0, size, edge)
+          break
+        case 'industrial':
+          industrialBlock(buildings, rng, x0, z0, size, edge)
+          break
+        case 'agri':
+          agriBlock(buildings, fields, rng, x0, z0, size)
+          break
+        case 'mining':
+          miningBlock(buildings, rng, x0, z0, size, edge)
+          break
+        case 'orbit':
+          orbitBlock(buildings, rng, x0, z0, size)
+          break
+      }
+      info.footings = buildings.slice(before).filter((b) => b.base === 0 && FOOTING_STYLES.has(b.style))
     }
   }
   connectBlocks(buildings, blocks, rng, district)
   const lines = Array.from({ length: GRID_BLOCKS + 1 }, (_, i) => roadLine(i))
-  return { district, buildings, roadLinesX: lines, roadLinesZ: [...lines] }
+  return { district, buildings, fields, roadLinesX: lines, roadLinesZ: [...lines] }
 }
+
+/** Boxes solid and wide enough to hang a bridge, pipe or tunnel roof from. */
+const FOOTING_STYLES = new Set<BuildingStyle>(['office', 'ribbon', 'industrial', 'rock', 'hangar', 'tank', 'silo'])
 
 function coreBlock(out: Building[], rng: Rng, x0: number, z0: number, size: number, edge: number): void {
   if (rng() < 0.06) return // plaza
@@ -183,13 +218,84 @@ function industrialBlock(out: Building[], rng: Rng, x0: number, z0: number, size
   }
 }
 
+/** Farm dome: crop fields, rows of greenhouses, silo clusters and a few processing plants. */
+function agriBlock(out: Building[], fields: Field[], rng: Rng, x0: number, z0: number, size: number): void {
+  const hue = rng()
+  const roll = rng()
+  if (roll < 0.4) {
+    fields.push({ minX: x0, maxX: x0 + size, minZ: z0, maxZ: z0 + size, crop: rng() })
+    if (rng() < 0.5) out.push(box(x0 + 3, z0 + 3, 14, 10, 0, randRange(rng, 7, 11), 'industrial', hue, true)) // farmhouse
+  } else if (roll < 0.7) {
+    const rows = 2 + Math.floor(rng() * 2)
+    const gap = 4
+    const d = (size - gap * (rows + 1)) / rows
+    for (let r = 0; r < rows; r++) out.push(box(x0 + gap, z0 + gap + r * (d + gap), size - gap * 2, d, 0, randRange(rng, 7, 12), 'greenhouse', hue, true))
+  } else if (roll < 0.87) {
+    const n = 2 + Math.floor(rng() * 3)
+    for (let i = 0; i < n; i++) {
+      const r = randRange(rng, 5, 7)
+      const cx = x0 + 10 + i * ((size - 20) / Math.max(1, n - 1))
+      out.push(box(cx - r, z0 + size * 0.3 - r, r * 2, r * 2, 0, randRange(rng, 30, 58), 'silo', hue, true))
+    }
+    out.push(box(x0 + 4, z0 + size * 0.55, size - 8, size * 0.4, 0, randRange(rng, 12, 22), 'industrial', hue, true))
+  } else {
+    out.push(box(x0 + 4, z0 + 4, size - 8, size - 8, 0, randRange(rng, 18, 40), rng() < 0.5 ? 'ribbon' : 'industrial', hue, true))
+  }
+}
+
+/** Mining district: towering rock mesas cut by road canyons, with quarry works between them. */
+function miningBlock(out: Building[], rng: Rng, x0: number, z0: number, size: number, edge: number): void {
+  if (rng() < 0.68 || edge > 0.8) {
+    // Mesas get taller toward the dome wall, so the middle reads as a quarry bowl.
+    tower(out, rng, [x0 + 2, z0 + 2, size - 4, size - 4], randRange(rng, 95, 150) + edge * 110, 'rock')
+  } else {
+    const hue = rng()
+    out.push(box(x0 + 3, z0 + 3, size * 0.55, size * 0.5, 0, randRange(rng, 14, 26), 'industrial', hue, true))
+    const r = randRange(rng, 6, 9)
+    out.push(box(x0 + size * 0.75 - r, z0 + size * 0.25 - r, r * 2, r * 2, 0, randRange(rng, 12, 22), 'tank', hue, true))
+    const sr = randRange(rng, 3, 4)
+    out.push(box(x0 + size * 0.3 - sr, z0 + size * 0.78 - sr, sr * 2, sr * 2, 0, randRange(rng, 70, 120), 'stack', hue))
+    out.push(box(x0 + size * 0.62, z0 + size * 0.6, 3, 3, 0, randRange(rng, 45, 80), 'gantry', hue)) // drill derrick
+  }
+}
+
+/** Open-space shipyard: hangars, ships docked on pylons, crane gantries and control towers. */
+function orbitBlock(out: Building[], rng: Rng, x0: number, z0: number, size: number): void {
+  const hue = rng()
+  const roll = rng()
+  if (roll < 0.3) {
+    out.push(box(x0 + 3, z0 + 3, size - 6, size - 6, 0, randRange(rng, 28, 55), 'hangar', hue, true))
+  } else if (roll < 0.58) {
+    const alongX = rng() < 0.5
+    const w = randRange(rng, 18, 26)
+    const len = size - 4
+    const base = randRange(rng, 14, 24)
+    const top = base + randRange(rng, 16, 28)
+    const off = (size - w) / 2
+    const hx = alongX ? x0 + 2 : x0 + off
+    const hz = alongX ? z0 + off : z0 + 2
+    out.push(box(hx, hz, alongX ? len : w, alongX ? w : len, base, top, 'hull', hue, true))
+    for (const t of [0.2, 0.75]) {
+      const px = alongX ? x0 + 2 + len * t : x0 + size / 2 - 2
+      const pz = alongX ? z0 + size / 2 - 2 : z0 + 2 + len * t
+      out.push(box(px, pz, 4, 4, 0, base, 'gantry', hue))
+    }
+  } else if (roll < 0.78) {
+    const n = 1 + Math.floor(rng() * 2)
+    for (let i = 0; i < n; i++) out.push(box(x0 + 8 + i * (size - 22), z0 + 8, 6, 6, 0, randRange(rng, 90, 170), 'gantry', hue))
+    out.push(box(x0 + 4, z0 + size * 0.5, size - 8, size * 0.45, 0, randRange(rng, 10, 18), 'hangar', hue, true))
+  } else {
+    tower(out, rng, [x0 + 10, z0 + 10, size - 20, size - 20], randRange(rng, 60, 150), 'ribbon')
+  }
+}
+
 /**
  * Hang skybridges (core) or pipe racks (industrial) across roads between neighbouring blocks,
  * from the face of a building on one side to the facing building on the other.
  */
 function connectBlocks(out: Building[], blocks: BlockInfo[], rng: Rng, district: District): void {
   const at = (bx: number, bz: number): BlockInfo | undefined => blocks[bx * GRID_BLOCKS + bz]
-  const chance = district === 'core' ? 0.3 : 0.35
+  const chance = { core: 0.3, industrial: 0.35, agri: 0.15, mining: 0.4, orbit: 0.2 }[district]
   for (const a of blocks) {
     for (const [dx, dz] of [
       [1, 0],
@@ -199,26 +305,45 @@ function connectBlocks(out: Building[], blocks: BlockInfo[], rng: Rng, district:
       if (!b || a.bx + dx >= GRID_BLOCKS || a.bz + dz >= GRID_BLOCKS || rng() > chance) continue
       const alongX = dx === 1 // the link runs along x, across a north–south road
       const crossedRoad = alongX ? a.bx + 1 : a.bz + 1
-      if (district === 'core' && isLaneRoad(crossedRoad)) continue
+      const span = SPANS[district]
+      if (span.avoidLanes && isLaneRoad(crossedRoad)) continue
       // Facing buildings: the most easterly/southerly in A and most westerly/northerly in B.
       const pa = [...a.footings].sort((p, q) => (alongX ? q.maxX - p.maxX : q.maxZ - p.maxZ))[0]
       const pb = [...b.footings].sort((p, q) => (alongX ? p.minX - q.minX : p.minZ - q.minZ))[0]
       if (!pa || !pb) continue
       const lo = alongX ? Math.max(pa.minZ, pb.minZ) : Math.max(pa.minX, pb.minX)
       const hi = alongX ? Math.min(pa.maxZ, pb.maxZ) : Math.min(pa.maxX, pb.maxX)
-      const width = district === 'core' ? 7 : 4
-      if (hi - lo < width + 4) continue
-      const maxY = Math.min(pa.height, pb.height) - 6
-      const minY = district === 'core' ? 30 : 9
-      if (maxY < minY + 4) continue
-      const y = district === 'core' ? randRange(rng, minY, maxY) : randRange(rng, minY, Math.min(maxY, 18))
-      const thick = district === 'core' ? 4.5 : 3
-      const mid = randRange(rng, lo + width / 2 + 1, hi - width / 2 - 1)
-      const style: BuildingStyle = district === 'core' ? 'bridge' : 'pipe'
-      if (alongX) out.push(box(pa.maxX, mid - width / 2, pb.minX - pa.maxX, width, y, y + thick, style, pa.hue))
-      else out.push(box(mid - width / 2, pa.maxZ, width, pb.minZ - pa.maxZ, y, y + thick, style, pa.hue))
+      const maxTop = Math.min(pa.height, pb.height)
+      // Tunnels roof most of the shared frontage; bridges and pipes are narrow.
+      const width = span.tunnel ? hi - lo - 4 : span.width
+      if (hi - lo < width + 4 || width < 2) continue
+      if (maxTop - 6 < span.minY + 4) continue
+      const y = randRange(rng, span.minY, Math.min(maxTop - 6, span.maxY))
+      const top = span.tunnel ? maxTop - randRange(rng, 0, 25) : y + span.thick
+      if (top <= y + 2) continue
+      const mid = span.tunnel ? (lo + hi) / 2 : randRange(rng, lo + width / 2 + 1, hi - width / 2 - 1)
+      if (alongX) out.push(box(pa.maxX, mid - width / 2, pb.minX - pa.maxX, width, y, top, span.style, pa.hue))
+      else out.push(box(mid - width / 2, pa.maxZ, width, pb.minZ - pa.maxZ, y, top, span.style, pa.hue))
     }
   }
+}
+
+interface SpanRule {
+  style: BuildingStyle
+  width: number
+  thick: number
+  minY: number
+  maxY: number
+  tunnel: boolean // roof the road from y up to the mesa tops
+  avoidLanes: boolean
+}
+
+const SPANS: Record<District, SpanRule> = {
+  core: { style: 'bridge', width: 7, thick: 4.5, minY: 30, maxY: 400, tunnel: false, avoidLanes: true },
+  industrial: { style: 'pipe', width: 4, thick: 3, minY: 9, maxY: 18, tunnel: false, avoidLanes: false },
+  agri: { style: 'pipe', width: 3, thick: 2.5, minY: 9, maxY: 13, tunnel: false, avoidLanes: false },
+  mining: { style: 'rock', width: 0, thick: 0, minY: 20, maxY: 42, tunnel: true, avoidLanes: false },
+  orbit: { style: 'bridge', width: 6, thick: 4, minY: 26, maxY: 70, tunnel: false, avoidLanes: true }
 }
 
 function splitTwo(x0: number, z0: number, size: number, rng: Rng): Lot[] {

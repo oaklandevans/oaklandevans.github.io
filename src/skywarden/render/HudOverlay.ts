@@ -1,14 +1,16 @@
 import type { GameState } from '../engine/types'
 import { ENEMY_RADIUS } from '../engine/SkyWardenEngine'
-import type { TargetScreenInfo } from './SceneRenderer'
+import type { OverlayInfo, TargetScreenInfo, WaypointScreenInfo } from './SceneRenderer'
 
 const RADAR_RANGE = 700
 const HUD_GREEN = '#7dffb0'
 const HUD_AMBER = '#ffcf5a'
 const HUD_RED = '#ff4d6a'
+const HUD_CYAN = '#5ae8ff'
+const HUD_BLUE = '#4a9cff'
 
-/** 2D layer over the 3D view: crosshair, target bracket, off-screen arrow and radar. */
-export function drawOverlay(ctx: CanvasRenderingContext2D, w: number, h: number, state: GameState, target: TargetScreenInfo | null): void {
+/** 2D layer over the 3D view: crosshair, target bracket, waypoint marker, off-screen arrows and radar. */
+export function drawOverlay(ctx: CanvasRenderingContext2D, w: number, h: number, state: GameState, info: OverlayInfo | null): void {
   ctx.clearRect(0, 0, w, h)
   const s = state.ship
   if (state.phase === 'ready' || state.phase === 'gameOver') return
@@ -22,7 +24,8 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, w: number, h: number,
   ctx.lineWidth = 2
   ctx.font = '12px monospace'
   drawCrosshair(ctx, w / 2, h / 2 + h * 0.03)
-  if (target) drawTarget(ctx, w, h, target)
+  if (info?.waypoint) drawWaypoint(ctx, w, h, info.waypoint)
+  if (info?.target) drawTarget(ctx, w, h, info.target)
   drawRadar(ctx, w, h, state)
 }
 
@@ -90,6 +93,42 @@ function drawTarget(ctx: CanvasRenderingContext2D, w: number, h: number, t: Targ
   }
 }
 
+function drawWaypoint(ctx: CanvasRenderingContext2D, w: number, h: number, p: WaypointScreenInfo): void {
+  ctx.strokeStyle = HUD_CYAN
+  ctx.fillStyle = HUD_CYAN
+  ctx.textAlign = 'center'
+  if (p.onScreen) {
+    const r = 9
+    ctx.beginPath()
+    ctx.moveTo(p.x, p.y - r)
+    ctx.lineTo(p.x + r, p.y)
+    ctx.lineTo(p.x, p.y + r)
+    ctx.lineTo(p.x - r, p.y)
+    ctx.closePath()
+    ctx.stroke()
+    ctx.fillText(p.label, p.x, p.y - r - 6)
+    ctx.fillText(`${p.distance}m`, p.x, p.y + r + 14)
+    return
+  }
+  // Hollow chevron on the screen edge (the target's arrow is solid).
+  const cx = w / 2
+  const cy = h / 2
+  const ang = Math.atan2(p.y - cy, p.x - cx)
+  const reach = Math.min(w, h) * 0.38
+  const ex = cx + Math.cos(ang) * reach
+  const ey = cy + Math.sin(ang) * reach
+  ctx.save()
+  ctx.translate(ex, ey)
+  ctx.rotate(ang)
+  ctx.beginPath()
+  ctx.moveTo(-4, -10)
+  ctx.lineTo(8, 0)
+  ctx.lineTo(-4, 10)
+  ctx.stroke()
+  ctx.restore()
+  ctx.fillText(`${p.label} ${p.distance}m`, ex, ey + (Math.sin(ang) > 0 ? -16 : 22))
+}
+
 function drawRadar(ctx: CanvasRenderingContext2D, w: number, h: number, state: GameState): void {
   const r = Math.min(90, Math.min(w, h) * 0.15)
   const cx = w - r - 16
@@ -126,6 +165,17 @@ function drawRadar(ctx: CanvasRenderingContext2D, w: number, h: number, state: G
     return [cx + (lr / RADAR_RANGE) * r, cy - (lf / RADAR_RANGE) * r]
   }
 
+  const cps = state.mission.checkpoints
+  const next = state.mission.checkpointIndex
+  for (let i = next; i < Math.min(cps.length, next + 2); i++) {
+    const [qx, qy] = toRadar(cps[i].x, cps[i].z)
+    ctx.strokeStyle = HUD_CYAN
+    ctx.globalAlpha = i === next ? 1 : 0.4
+    ctx.beginPath()
+    ctx.arc(qx, qy, 5, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.globalAlpha = 1
+  }
   if (state.beacon && state.beacon.hp > 0) {
     const [bx, by] = toRadar(state.beacon.pos.x, state.beacon.pos.z)
     ctx.fillStyle = '#3dff8a'
@@ -143,8 +193,18 @@ function drawRadar(ctx: CanvasRenderingContext2D, w: number, h: number, state: G
       ctx.fillRect(ex - 1, ey - 1, 2, 2)
       continue
     }
+    if (e.kind === 'convoy') {
+      ctx.fillStyle = HUD_BLUE
+      ctx.fillRect(ex - 3, ey - 3, 6, 6)
+      continue
+    }
+    if (e.kind === 'depot') {
+      ctx.fillStyle = e.id === s.targetId ? '#ffffff' : HUD_RED
+      ctx.fillRect(ex - 3, ey - 3, 6, 6)
+      continue
+    }
     ctx.fillStyle = e.id === s.targetId ? '#ffffff' : e.objective ? HUD_RED : HUD_AMBER
-    const size = ENEMY_RADIUS[e.kind] > 6 ? 4 : 3
+    const size = e.kind === 'carrier' ? 7 : ENEMY_RADIUS[e.kind] > 6 ? 4 : 3
     ctx.beginPath()
     ctx.arc(ex, ey, size, 0, Math.PI * 2)
     ctx.fill()

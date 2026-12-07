@@ -57,3 +57,13 @@ export const MISSION_INTRO_TIME = 3 // seconds the briefing banner shows before 
 export const MISSION_COMPLETE_TIME = 3.5
 export const RESPAWN_TIME = 2.5
 export const START_LIVES = 3
+
+// Campaign
+export const CHECKPOINT_RADIUS = 20
+export const WAVE_INTERVAL = 22
+export const ROCKET_SPEED = 170
+export const ROCKET_TURN_RATE = 1.5
+export const ROCKET_LIFE = 6
+export const ROCKET_DAMAGE = 14
+export const CARRIER_LAUNCH_INTERVAL = 11
+export const CARRIER_MAX_DRONES = 6

@@ -32,7 +32,7 @@ export default function Home(): React.ReactElement {
           <Link to="/sky-warden" className="project-card">
             <div className="card-content">
               <h2>Sky Warden</h2>
-              <p>3D police gunship patrol over a domed neon city — missions, homing missiles, radar, keyboard or Bluetooth controller</p>
+              <p>3D police gunship campaign across five colony districts — 30 missions, escorts, bombing runs, a boss carrier, keyboard or Bluetooth controller</p>
             </div>
           </Link>
           <Link to="/about" className="project-card">

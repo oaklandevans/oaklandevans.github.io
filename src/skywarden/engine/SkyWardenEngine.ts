@@ -1,32 +1,21 @@
 import type { Rng } from './rng'
 import { defaultRng, randChance, randRange } from './rng'
 import type { Vec3 } from './vec3'
-import {
-  add,
-  clamp,
-  clone,
-  distance,
-  dot,
-  forwardFromYaw,
-  length,
-  normalize,
-  rightFromYaw,
-  rotateToward,
-  scale,
-  sub,
-  v3
-} from './vec3'
+import { add, clamp, clone, distance, dot, forwardFromYaw, length, normalize, rightFromYaw, rotateToward, scale, sub, v3 } from './vec3'
 import type { Building, City, District } from './city'
 import { BuildingIndex, RELAY_BLOCK, generateCity, resolveSphereBuilding, roadLine } from './city'
-import { ENEMY_STATS, missionFor } from './missions'
+import { ENEMY_STATS, missionFor, missionList } from './missions'
 import type {
   Enemy,
   EnemyKind,
   GameEvent,
   GameState,
+  HostileKind,
   InputState,
+  MissionSet,
   MissionSpawn,
   MissionState,
+  MissionWave,
   Pickup,
   Projectile,
   RoadPath,
@@ -38,7 +27,10 @@ import {
   CANNON_DAMAGE,
   CANNON_LIFE,
   CANNON_SPEED,
+  CARRIER_LAUNCH_INTERVAL,
+  CARRIER_MAX_DRONES,
   CAR_HEIGHT,
+  CHECKPOINT_RADIUS,
   CITY_HALF,
   COLLISION_DAMAGE_PER_SPEED,
   COLLISION_MIN_SPEED,
@@ -63,6 +55,10 @@ import {
   PICKUP_MISSILE_AMOUNT,
   PICKUP_RADIUS,
   RESPAWN_TIME,
+  ROCKET_DAMAGE,
+  ROCKET_LIFE,
+  ROCKET_SPEED,
+  ROCKET_TURN_RATE,
   SCORE_CIVILIAN_PENALTY,
   SCORE_MISSION_BONUS,
   SHIP_ACCEL,
@@ -74,22 +70,44 @@ import {
   SHIP_START_MISSILES,
   SHIP_STRAFE_ACCEL,
   SHIP_YAW_RATE,
-  START_LIVES
+  START_LIVES,
+  WAVE_INTERVAL
 } from './constants'
 
 export const SPAWN_POINT: Vec3 = v3(roadLine(8), 140, roadLine(13))
 export const BEACON_POS: Vec3 = v3(roadLine(RELAY_BLOCK.i) + BLOCK_SIZE / 2, 0, roadLine(RELAY_BLOCK.j) + BLOCK_SIZE / 2)
 export const BEACON_HEIGHT = 70
 const BEACON_RADIUS = 10
-const WAVE_INTERVAL = 22
 const BOUNDS = CITY_HALF + 60
+/** The carrier circles the shipyard at this height and radius. */
+const CARRIER_ALTITUDE = 230
+const CARRIER_ORBIT = 380
 
 export const ENEMY_RADIUS: Record<EnemyKind, number> = {
   drone: 6,
   interceptor: 6,
+  gunship: 8,
+  bomber: 9,
+  carrier: 32,
   turret: 7,
+  depot: 8,
   runner: 5,
-  civilian: 4
+  tank: 6,
+  civilian: 4,
+  convoy: 5
+}
+
+const FLIERS = new Set<EnemyKind>(['drone', 'interceptor', 'gunship', 'bomber'])
+
+/** Lowest roof a turret or depot may sit on, per district. */
+const MIN_ROOF: Record<District, number> = { core: 70, industrial: 25, agri: 6, mining: 60, orbit: 25 }
+/** Patrol rings fly at these heights. */
+const CHECKPOINT_ALT: Record<District, [number, number]> = {
+  core: [60, 150],
+  industrial: [40, 110],
+  agri: [25, 70],
+  mining: [30, 90],
+  orbit: [50, 140]
 }
 
 export interface EngineOptions {
@@ -129,6 +147,7 @@ export class SkyWardenEngine {
   private events: GameEvent[] = []
   private nextId = 1
   private prevCycle = false
+  private usedRoofs = new Set<Building>()
 
   constructor(options: EngineOptions = {}) {
     this.rng = options.rng ?? defaultRng
@@ -139,7 +158,7 @@ export class SkyWardenEngine {
   }
 
   private initialState(): GameState {
-    const { def, difficulty } = missionFor(0)
+    const { def, difficulty } = missionFor('campaign', 0)
     return {
       phase: 'ready',
       phaseTimer: 0,
@@ -148,8 +167,23 @@ export class SkyWardenEngine {
       projectiles: [],
       pickups: [],
       beacon: null,
-      mission: { index: 0, def, timeLeft: null, remaining: 0, pendingWaves: [], waveTimer: 0, difficulty },
+      mission: {
+        set: 'campaign',
+        index: 0,
+        def,
+        timeLeft: null,
+        remaining: 0,
+        pendingWaves: [],
+        waveTimer: 0,
+        difficulty,
+        checkpoints: [],
+        checkpointIndex: 0,
+        convoyArrived: 0,
+        convoyLost: 0,
+        failReason: null
+      },
       score: 0,
+      scoreAtStart: 0,
       lives: START_LIVES,
       time: 0,
       message: null,
@@ -174,11 +208,22 @@ export class SkyWardenEngine {
     this.spawnCivilians(14)
   }
 
+  /** New campaign from mission 1. */
   start(): void {
+    this.startMission('campaign', 0)
+  }
+
+  /** Begin a fresh run at any mission (from the mission select or training menu). */
+  startMission(set: MissionSet, index: number): void {
     this.state = this.initialState()
-    this.state.score = 0
-    this.state.lives = START_LIVES
-    this.loadMission(0)
+    this.loadMission(set, index)
+  }
+
+  /** Try the current mission again with the score it started with. */
+  retry(): void {
+    const s = this.state
+    s.score = s.scoreAtStart
+    this.loadMission(s.mission.set, s.mission.index)
   }
 
   /** Advance the simulation by dtMs milliseconds. */
@@ -192,7 +237,7 @@ export class SkyWardenEngine {
       if (s.messageTimer <= 0) s.message = null
     }
 
-    if (s.phase === 'gameOver' || s.phase === 'ready') {
+    if (s.phase === 'gameOver' || s.phase === 'ready' || s.phase === 'victory') {
       this.updateEnemies(dt, false)
       return
     }
@@ -201,46 +246,57 @@ export class SkyWardenEngine {
     this.prevCycle = input.cycleTarget
 
     if (s.ship.alive) this.updateShip(dt, input, cycle)
-    const hostilesActive = s.phase === 'playing'
-    this.updateEnemies(dt, hostilesActive)
+    this.updateEnemies(dt, s.phase === 'playing')
     this.updateProjectiles(dt)
     this.updatePickups(dt)
+    this.updateCheckpoints()
     this.updatePhase(dt)
   }
 
   // ---------------------------------------------------------------- missions
 
-  private loadMission(index: number): void {
+  private loadMission(set: MissionSet, index: number): void {
     const s = this.state
-    const { def, difficulty } = missionFor(index)
+    const { def, difficulty } = missionFor(set, index)
     this.useDistrict(def.district)
     s.enemies = []
     s.projectiles = []
     s.pickups = []
+    s.lives = START_LIVES
+    s.scoreAtStart = s.score
+    s.message = null
     this.usedRoofs.clear()
-    s.ship = { ...freshShip(), missiles: Math.max(SHIP_START_MISSILES, s.ship.missiles) }
-    s.beacon = def.defend ? { pos: clone(BEACON_POS), hp: 300, maxHp: 300 } : null
+    s.ship = freshShip()
+    s.beacon = def.objective === 'defend' ? { pos: clone(BEACON_POS), hp: 300, maxHp: 300, name: def.defendName ?? 'RELAY' } : null
 
-    const total = def.spawns.reduce((n, sp) => n + sp.count, 0)
+    const support = def.support ?? []
+    const waveCount = def.waves ?? (def.objective === 'defend' || def.objective === 'escort' ? 3 : 1)
+    const objectiveWaves = splitIntoWaves(def.spawns, waveCount)
+    const supportWaves = splitIntoWaves(support, waveCount)
+    const waves: MissionWave[] = Array.from({ length: waveCount }, (_, i) => ({ objective: objectiveWaves[i] ?? [], support: supportWaves[i] ?? [] })).filter(
+      (w) => w.objective.length + w.support.length > 0
+    )
+
     const mission: MissionState = {
+      set,
       index,
       def,
       timeLeft: def.timeLimit ?? null,
-      remaining: total,
-      pendingWaves: [],
-      waveTimer: 0,
-      difficulty
+      remaining: def.spawns.reduce((n, sp) => n + sp.count, 0),
+      pendingWaves: waves,
+      waveTimer: WAVE_INTERVAL,
+      difficulty,
+      checkpoints: def.checkpoints ? this.checkpointRoute(def.checkpoints) : [],
+      checkpointIndex: 0,
+      convoyArrived: 0,
+      convoyLost: 0,
+      failReason: null
     }
     s.mission = mission
 
     this.spawnCivilians(def.civilians)
-    if (def.defend) {
-      mission.pendingWaves = splitIntoWaves(def.spawns, 3)
-      this.spawnWave(mission.pendingWaves.shift() ?? [])
-      mission.waveTimer = WAVE_INTERVAL
-    } else {
-      this.spawnWave(def.spawns)
-    }
+    if (def.convoy) this.spawnConvoy(def.convoy)
+    this.spawnWave(mission.pendingWaves.shift())
     s.phase = 'briefing'
     s.phaseTimer = MISSION_INTRO_TIME
   }
@@ -253,8 +309,67 @@ export class SkyWardenEngine {
     this.usedRoofs.clear()
   }
 
-  private spawnWave(spawns: MissionSpawn[]): void {
-    for (const sp of spawns) for (let i = 0; i < sp.count; i++) this.spawnEnemy(sp.kind, true)
+  private spawnWave(wave: MissionWave | undefined): void {
+    if (!wave) return
+    for (const sp of wave.objective) for (let i = 0; i < sp.count; i++) this.spawnEnemy(sp.kind, true)
+    for (const sp of wave.support) for (let i = 0; i < sp.count; i++) this.spawnEnemy(sp.kind, false)
+  }
+
+  /** A route of rings over road intersections (always clear of buildings at any height). */
+  private checkpointRoute(count: number): Vec3[] {
+    const [lo, hi] = CHECKPOINT_ALT[this.city.district]
+    const out: Vec3[] = []
+    let i = 8
+    let j = 11
+    let prev: [number, number] = [0, -1]
+    for (let k = 0; k < count; k++) {
+      const dirs: [number, number][] = (
+        [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ] as [number, number][]
+      ).filter(([dx, dz]) => !(dx === -prev[0] && dz === -prev[1]))
+      for (let tries = 0; tries < 12; tries++) {
+        const [dx, dz] = dirs[Math.floor(this.rng() * dirs.length)]
+        const step = 2 + Math.floor(this.rng() * 2)
+        const ni = i + dx * step
+        const nj = j + dz * step
+        if (ni < 1 || nj < 1 || ni > GRID_BLOCKS - 1 || nj > GRID_BLOCKS - 1) continue
+        i = ni
+        j = nj
+        prev = [dx, dz]
+        break
+      }
+      out.push(v3(roadLine(i), randRange(this.rng, lo, hi), roadLine(j)))
+    }
+    return out
+  }
+
+  private updateCheckpoints(): void {
+    const s = this.state
+    const m = s.mission
+    if (s.phase !== 'playing' || !s.ship.alive || m.checkpointIndex >= m.checkpoints.length) return
+    if (distance(s.ship.pos, m.checkpoints[m.checkpointIndex]) < CHECKPOINT_RADIUS) {
+      m.checkpointIndex += 1
+      s.score += Math.round(100 * m.difficulty)
+      this.events.push({ type: 'checkpoint' })
+      this.flash(m.checkpointIndex === m.checkpoints.length ? 'ROUTE COMPLETE' : `CHECKPOINT ${m.checkpointIndex}/${m.checkpoints.length}`, 1.5)
+    }
+  }
+
+  private objectiveComplete(): boolean {
+    const m = this.state.mission
+    const def = m.def
+    if (m.remaining > 0 || m.pendingWaves.some((w) => w.objective.length > 0)) return false
+    if (m.checkpointIndex < m.checkpoints.length) return false
+    if (def.convoy) {
+      const minimum = def.convoyMinimum ?? def.convoy
+      if (m.convoyArrived + m.convoyLost < def.convoy || m.convoyArrived < minimum) return false
+    }
+    if (def.objective === 'defend' && m.pendingWaves.length > 0) return false
+    return true
   }
 
   private updatePhase(dt: number): void {
@@ -266,20 +381,24 @@ export class SkyWardenEngine {
       case 'briefing':
         if (s.phaseTimer <= 0) s.phase = 'playing'
         break
-      case 'playing':
+      case 'playing': {
         if (m.pendingWaves.length > 0) {
           m.waveTimer -= dt
-          if (m.waveTimer <= 0) {
-            this.spawnWave(m.pendingWaves.shift() ?? [])
+          // Defend and escort waves keep coming on a timer; others follow as soon as the field clears.
+          const fieldClear = !s.enemies.some((e) => e.hostile && e.kind !== 'turret' && e.kind !== 'depot')
+          if (m.waveTimer <= 0 || fieldClear) {
+            this.spawnWave(m.pendingWaves.shift())
             m.waveTimer = WAVE_INTERVAL
           }
         }
         if (m.timeLeft !== null) {
           m.timeLeft = Math.max(0, m.timeLeft - dt)
-          if (m.timeLeft === 0 && m.remaining > 0) return this.failMission('OUT OF TIME')
+          if (m.timeLeft === 0 && !this.objectiveComplete()) return this.failMission('OUT OF TIME')
         }
-        if (s.beacon && s.beacon.hp <= 0) return this.failMission('RELAY DESTROYED')
-        if (m.remaining <= 0) {
+        if (s.beacon && s.beacon.hp <= 0) return this.failMission(`${s.beacon.name} DESTROYED`)
+        const def = m.def
+        if (def.convoy && m.convoyLost > def.convoy - (def.convoyMinimum ?? def.convoy)) return this.failMission('CONVOY LOST')
+        if (this.objectiveComplete()) {
           const timeBonus = m.timeLeft !== null ? Math.floor(m.timeLeft) * 10 : 0
           s.score += Math.round((SCORE_MISSION_BONUS + timeBonus) * m.difficulty)
           s.phase = 'complete'
@@ -287,23 +406,21 @@ export class SkyWardenEngine {
           s.projectiles = s.projectiles.filter((p) => p.owner === 'player')
         }
         break
+      }
       case 'complete':
-        if (s.phaseTimer <= 0) this.loadMission(m.index + 1)
+        if (s.phaseTimer <= 0) {
+          const last = m.index >= missionList(m.set).length - 1
+          if (last || m.set === 'training') s.phase = 'victory'
+          else this.loadMission(m.set, m.index + 1)
+        }
         break
       case 'failed':
-        if (s.phaseTimer <= 0) {
-          if (s.lives <= 0) s.phase = 'gameOver'
-          else this.loadMission(m.index)
-        }
+        if (s.phaseTimer <= 0) s.phase = 'gameOver'
         break
       case 'respawn':
         if (s.phaseTimer <= 0) {
-          if (s.lives <= 0) {
-            s.phase = 'gameOver'
-          } else {
-            s.ship = { ...freshShip(), missiles: Math.max(SHIP_START_MISSILES / 2, s.ship.missiles) }
-            s.phase = 'playing'
-          }
+          s.ship = { ...freshShip(), missiles: Math.max(SHIP_START_MISSILES / 2, s.ship.missiles) }
+          s.phase = 'playing'
         }
         break
     }
@@ -311,9 +428,9 @@ export class SkyWardenEngine {
 
   private failMission(reason: string): void {
     const s = this.state
-    s.lives -= 1
     s.phase = 'failed'
     s.phaseTimer = MISSION_COMPLETE_TIME
+    s.mission.failReason = reason
     this.flash(reason, MISSION_COMPLETE_TIME)
   }
 
@@ -391,7 +508,7 @@ export class SkyWardenEngine {
   private damageShip(amount: number): void {
     const s = this.state
     const ship = s.ship
-    if (!ship.alive || s.phase === 'complete' || s.phase === 'failed') return
+    if (!ship.alive || s.phase !== 'playing') return
     ship.hull = Math.max(0, ship.hull - amount)
     ship.hitFlash = 0.25
     this.events.push({ type: 'hit' })
@@ -400,9 +517,13 @@ export class SkyWardenEngine {
       ship.vel = v3()
       this.events.push({ type: 'explosion', pos: clone(ship.pos), size: 3 })
       s.lives -= 1
+      if (s.lives <= 0) {
+        this.failMission('GUNSHIP LOST')
+        return
+      }
       s.phase = 'respawn'
       s.phaseTimer = RESPAWN_TIME
-      this.flash(s.lives > 0 ? 'GUNSHIP DOWN' : 'GUNSHIP LOST', RESPAWN_TIME)
+      this.flash('GUNSHIP DOWN', RESPAWN_TIME)
     }
   }
 
@@ -435,8 +556,7 @@ export class SkyWardenEngine {
         const to = sub(e.pos, ship.pos)
         const d = length(to)
         if (d > LOCK_RANGE) continue
-        const flat = normalize(v3(to.x, 0, to.z))
-        const facing = dot(flat, fwd)
+        const facing = dot(normalize(v3(to.x, 0, to.z)), fwd)
         if (facing < LOCK_CONE) continue
         const scoreVal = facing - d / LOCK_RANGE
         if (scoreVal > best) {
@@ -452,8 +572,8 @@ export class SkyWardenEngine {
     if (target) {
       const to = sub(target.pos, ship.pos)
       const flat = normalize(v3(to.x, 0, to.z))
-      ship.locked =
-        length(to) < LOCK_RANGE && dot(flat, forwardFromYaw(ship.yaw)) >= LOCK_CONE && this.index.lineOfSight(ship.pos, target.pos)
+      const reach = LOCK_RANGE + ENEMY_RADIUS[target.kind]
+      ship.locked = length(to) < reach && dot(flat, forwardFromYaw(ship.yaw)) >= LOCK_CONE && this.index.lineOfSight(ship.pos, target.pos)
     }
     if (ship.locked && !wasLocked) this.events.push({ type: 'lock' })
   }
@@ -490,19 +610,12 @@ export class SkyWardenEngine {
     this.addProjectile('missile', 'player', pos, add(scale(fwd, MISSILE_SPEED), scale(ship.vel, 0.5)), MISSILE_LIFE, target?.id ?? null)
   }
 
-  private addProjectile(
-    kind: Projectile['kind'],
-    owner: Projectile['owner'],
-    pos: Vec3,
-    vel: Vec3,
-    life: number,
-    targetId: number | null
-  ): void {
+  private addProjectile(kind: Projectile['kind'], owner: Projectile['owner'], pos: Vec3, vel: Vec3, life: number, targetId: number | null): void {
     this.state.projectiles.push({ id: this.nextId++, kind, owner, pos, vel, life, targetId })
     this.events.push({ type: 'shot', kind, owner })
   }
 
-  // ---------------------------------------------------------------- enemies
+  // ---------------------------------------------------------------- spawning
 
   private spawnCivilians(count: number): void {
     for (let i = 0; i < count; i++) this.spawnEnemy('civilian', false)
@@ -530,6 +643,31 @@ export class SkyWardenEngine {
     return pool[Math.floor(this.rng() * pool.length)]
   }
 
+  /**
+   * The convoy's road: in from the west edge, along a row to mid-town, across to another row,
+   * and out the east edge. Vehicles line up nose to tail at the start.
+   */
+  private spawnConvoy(count: number): void {
+    const j0 = 2 + Math.floor(this.rng() * 5)
+    const j1 = GRID_BLOCKS - 2 - Math.floor(this.rng() * 5)
+    const turnAt = 6 + Math.floor(this.rng() * 5)
+    const route: [number, number][] = []
+    for (let i = 0; i <= turnAt; i++) route.push([i, j0])
+    for (let j = j0 + 1; j <= j1; j++) route.push([turnAt, j])
+    for (let i = turnAt + 1; i <= GRID_BLOCKS; i++) route.push([i, j1])
+    for (let k = 0; k < count; k++) {
+      // Lead vehicle furthest along; each follower half a block behind.
+      const progress = (count - 1 - k) * 0.5
+      const seg = Math.floor(progress)
+      const e = this.makeEnemy('convoy', false)
+      e.route = route
+      e.routeIndex = seg + 1
+      e.road = { fromI: route[seg][0], fromJ: route[seg][1], toI: route[seg + 1][0], toJ: route[seg + 1][1], t: progress - seg }
+      this.placeOnRoad(e)
+      this.state.enemies.push(e)
+    }
+  }
+
   private farPoint(minDist: number, around: Vec3): Vec3 {
     for (let tries = 0; tries < 30; tries++) {
       const p = v3(roadLine(Math.floor(this.rng() * (GRID_BLOCKS + 1))), randRange(this.rng, 120, 230), roadLine(Math.floor(this.rng() * (GRID_BLOCKS + 1))))
@@ -538,11 +676,11 @@ export class SkyWardenEngine {
     return v3(-SPAWN_POINT.x, 200, -SPAWN_POINT.z)
   }
 
-  private spawnEnemy(kind: EnemyKind, objective: boolean): void {
-    const s = this.state
+  private makeEnemy(kind: EnemyKind, objective: boolean): Enemy {
     const stats = ENEMY_STATS[kind]
-    const hpScale = kind === 'civilian' ? 1 : s.mission.difficulty
-    const e: Enemy = {
+    const friendly = kind === 'civilian' || kind === 'convoy'
+    const hpScale = friendly ? 1 : this.state.mission.difficulty
+    return {
       id: this.nextId++,
       kind,
       pos: v3(),
@@ -550,25 +688,39 @@ export class SkyWardenEngine {
       yaw: 0,
       hp: stats.hp * hpScale,
       maxHp: stats.hp * hpScale,
-      fireCooldown: randRange(this.rng, 1, stats.fireInterval + 2),
-      hostile: kind !== 'civilian',
+      fireCooldown: randRange(this.rng, 1, Math.min(stats.fireInterval, 4) + 2),
+      specialTimer: randRange(this.rng, 3, 6),
+      hostile: !friendly,
       objective,
       road: null,
+      route: null,
+      routeIndex: 0,
       orbitSign: randChance(this.rng, 0.5) ? 1 : -1,
       hue: this.rng()
     }
+  }
 
-    if (kind === 'civilian' || kind === 'runner') {
+  private spawnEnemy(kind: HostileKind | 'civilian', objective: boolean): Enemy {
+    const s = this.state
+    const e = this.makeEnemy(kind, objective)
+    if (kind === 'civilian' || kind === 'runner' || kind === 'tank') {
       e.road = this.randomRoadPath()
       this.placeOnRoad(e)
-    } else if (kind === 'turret') {
+    } else if (kind === 'turret' || kind === 'depot') {
       const roof = this.pickRoof()
-      e.pos = v3((roof.minX + roof.maxX) / 2, roof.height + 3, (roof.minZ + roof.maxZ) / 2)
+      e.pos = v3((roof.minX + roof.maxX) / 2, roof.height + (kind === 'turret' ? 3 : 4), (roof.minZ + roof.maxZ) / 2)
+    } else if (kind === 'carrier') {
+      e.pos = v3(CARRIER_ORBIT, CARRIER_ALTITUDE, 0)
+      e.specialTimer = 4
     } else {
-      const anchor = s.beacon ? s.beacon.pos : s.ship.pos
-      e.pos = s.beacon ? this.ringPoint(anchor, 450, 650) : this.farPoint(450, anchor)
+      // Fliers arrive from a distance: around the defended site, the convoy, or the gunship.
+      const convoyLead = s.enemies.find((c) => c.kind === 'convoy' && c.hp > 0)
+      if (s.beacon) e.pos = this.ringPoint(s.beacon.pos, 450, 650)
+      else if (convoyLead) e.pos = this.ringPoint(convoyLead.pos, 420, 620)
+      else e.pos = this.farPoint(450, s.ship.pos)
     }
     s.enemies.push(e)
+    return e
   }
 
   private ringPoint(center: Vec3, minR: number, maxR: number): Vec3 {
@@ -581,12 +733,12 @@ export class SkyWardenEngine {
     return v3(center.x, 250, center.z - minR)
   }
 
-  private usedRoofs = new Set<Building>()
-
   private pickRoof(): Building {
     const roofs = this.city.buildings.filter((b) => b.roof && b.maxX - b.minX > 10 && b.maxZ - b.minZ > 10)
-    const tall = roofs.filter((b) => b.height > (this.city.district === 'core' ? 70 : 25) && b.height < DOME_CEILING - 40 && !this.usedRoofs.has(b))
+    const minH = MIN_ROOF[this.city.district]
+    const tall = roofs.filter((b) => b.height > minH && b.height < DOME_CEILING - 40 && !this.usedRoofs.has(b))
     const pool = tall.length > 0 ? tall : roofs.length > 0 ? roofs : this.city.buildings
+    if (pool.length === 0) return { minX: -5, maxX: 5, minZ: -5, maxZ: 5, base: 0, height: 0, hue: 0, style: 'office', roof: true }
     const roof = pool[Math.floor(this.rng() * pool.length)]
     this.usedRoofs.add(roof)
     return roof
@@ -606,12 +758,16 @@ export class SkyWardenEngine {
     e.vel = scale(dir, ENEMY_STATS[e.kind].speed)
   }
 
+  // ---------------------------------------------------------------- enemy behaviour
+
   private updateEnemies(dt: number, hostilesActive: boolean): void {
     const s = this.state
     for (const e of s.enemies) {
       if (e.hp <= 0) continue
       if (e.road) this.driveRoad(e, dt)
-      else if (e.kind === 'drone' || e.kind === 'interceptor') this.flyDrone(e, dt)
+      else if (e.kind === 'bomber') this.flyBomber(e, dt)
+      else if (FLIERS.has(e.kind)) this.flyDrone(e, dt)
+      else if (e.kind === 'carrier') this.flyCarrier(e, dt, hostilesActive)
       else if (e.kind === 'turret') {
         const to = sub(s.ship.pos, e.pos)
         e.yaw = Math.atan2(-to.x, -to.z)
@@ -628,40 +784,101 @@ export class SkyWardenEngine {
     r.t += (speed * dt) / BLOCK_SIZE
     while (r.t >= 1) {
       r.t -= 1
-      const [ni, nj] = this.nextIntersection(r.toI, r.toJ, r.fromI, r.fromJ)
+      let next: [number, number]
+      if (e.route) {
+        e.routeIndex += 1
+        if (e.routeIndex >= e.route.length) {
+          this.convoyArrived(e)
+          return
+        }
+        next = e.route[e.routeIndex]
+      } else {
+        next = this.nextIntersection(r.toI, r.toJ, r.fromI, r.fromJ)
+      }
       r.fromI = r.toI
       r.fromJ = r.toJ
-      r.toI = ni
-      r.toJ = nj
+      r.toI = next[0]
+      r.toJ = next[1]
     }
     this.placeOnRoad(e)
   }
 
-  /** The drone's current objective: the relay in defend missions (unless the gunship is close), else the gunship. */
-  private droneGoal(e: Enemy): Vec3 {
+  private convoyArrived(e: Enemy): void {
+    const m = this.state.mission
+    e.hp = 0 // leaves the map; not a loss
+    e.road = null
+    if (this.state.phase !== 'playing' && this.state.phase !== 'respawn') {
+      return
+    }
+    m.convoyArrived += 1
+    this.events.push({ type: 'convoy', outcome: 'arrived' })
+    this.flash(`CONVOY ARRIVED ${m.convoyArrived}/${m.def.convoyMinimum ?? m.def.convoy ?? 0}`, 1.8)
+  }
+
+  /** What a raider is after: the defended site, the convoy, or (by default and when close) the gunship. */
+  private raiderGoal(e: Enemy): Vec3 {
     const s = this.state
-    if (s.beacon && s.beacon.hp > 0) {
-      const nearShip = s.ship.alive && distance(e.pos, s.ship.pos) < 220
-      if (!nearShip) return add(s.beacon.pos, v3(0, BEACON_HEIGHT * 0.7, 0))
+    const shipClose = s.ship.alive && distance(e.pos, s.ship.pos) < 220
+    if (!shipClose || e.kind === 'bomber') {
+      if (s.beacon && s.beacon.hp > 0) return add(s.beacon.pos, v3(0, BEACON_HEIGHT * 0.7, 0))
+      let best: Enemy | null = null
+      for (const c of s.enemies) {
+        if (c.kind !== 'convoy' || c.hp <= 0) continue
+        if (!best || distance(c.pos, e.pos) < distance(best.pos, e.pos)) best = c
+      }
+      if (best) return best.pos
     }
     return s.ship.pos
   }
 
   private flyDrone(e: Enemy, dt: number): void {
     const stats = ENEMY_STATS[e.kind]
-    const goal = this.droneGoal(e)
-    const radius = e.kind === 'interceptor' ? 110 : 160
+    const goal = this.raiderGoal(e)
+    const radius = e.kind === 'interceptor' ? 110 : e.kind === 'gunship' ? 190 : 160
     const angle = this.state.time * (e.kind === 'interceptor' ? 0.8 : 0.45) * e.orbitSign + e.id
-    const desired = v3(goal.x + Math.cos(angle) * radius, Math.max(goal.y + 25, 60), goal.z + Math.sin(angle) * radius)
-    const want = scale(normalize(sub(desired, e.pos)), stats.speed)
-    const k = 1 - Math.exp(-2 * dt)
-    e.vel = add(e.vel, scale(sub(want, e.vel), k))
+    const desired = v3(goal.x + Math.cos(angle) * radius, Math.max(goal.y + (e.kind === 'gunship' ? 45 : 25), 60), goal.z + Math.sin(angle) * radius)
+    this.steer(e, desired, stats.speed, dt)
+    const to = sub(goal, e.pos)
+    e.yaw = Math.atan2(-to.x, -to.z)
+  }
 
+  /** Bombers make wide, slow circles over their target and pound it. */
+  private flyBomber(e: Enemy, dt: number): void {
+    const goal = this.raiderGoal(e)
+    const angle = this.state.time * 0.3 * e.orbitSign + e.id
+    const desired = v3(goal.x + Math.cos(angle) * 70, Math.max(goal.y + 70, 90), goal.z + Math.sin(angle) * 70)
+    this.steer(e, desired, ENEMY_STATS.bomber.speed, dt)
+    if (length(e.vel) > 1) e.yaw = Math.atan2(-e.vel.x, -e.vel.z)
+  }
+
+  /** The carrier circles the shipyard and launches drones until it's destroyed. */
+  private flyCarrier(e: Enemy, dt: number, active: boolean): void {
+    const angle = this.state.time * (ENEMY_STATS.carrier.speed / CARRIER_ORBIT) + e.id
+    const desired = v3(Math.cos(angle) * CARRIER_ORBIT, CARRIER_ALTITUDE, Math.sin(angle) * CARRIER_ORBIT)
+    const prev = clone(e.pos)
+    e.pos = add(e.pos, scale(sub(desired, e.pos), 1 - Math.exp(-0.8 * dt)))
+    e.vel = scale(sub(e.pos, prev), 1 / Math.max(dt, 1e-6))
+    if (length(e.vel) > 0.5) e.yaw = Math.atan2(-e.vel.x, -e.vel.z)
+    if (!active) return
+    e.specialTimer -= dt
+    if (e.specialTimer > 0) return
+    e.specialTimer = CARRIER_LAUNCH_INTERVAL / this.state.mission.difficulty ** 0.5
+    const launched = this.state.enemies.filter((d) => d.kind === 'drone' && !d.objective && d.hp > 0).length
+    for (let i = 0; i < 2 && launched + i < CARRIER_MAX_DRONES; i++) {
+      const d = this.makeEnemy('drone', false)
+      d.pos = add(e.pos, v3((i === 0 ? -1 : 1) * 20, -12, 0))
+      this.state.enemies.push(d)
+    }
+    this.flash('CARRIER LAUNCHING DRONES', 1.5)
+  }
+
+  private steer(e: Enemy, desired: Vec3, speed: number, dt: number): void {
+    const want = scale(normalize(sub(desired, e.pos)), speed)
+    e.vel = add(e.vel, scale(sub(want, e.vel), 1 - Math.exp(-2 * dt)))
     // Climb over anything in the way.
-    const ahead = add(e.pos, scale(e.vel, 0.8))
-    if (this.index.pointBlocked(ahead)) e.vel.y += 160 * dt
+    if (this.index.pointBlocked(add(e.pos, scale(e.vel, 0.8)))) e.vel.y += 160 * dt
     e.pos = add(e.pos, scale(e.vel, dt))
-    for (const b of this.index.near(e.pos.x, e.pos.z, 8)) {
+    for (const b of this.index.near(e.pos.x, e.pos.z, 10)) {
       const hit = resolveSphereBuilding(e.pos, ENEMY_RADIUS[e.kind], b)
       if (hit) {
         e.pos = hit.pos
@@ -669,27 +886,43 @@ export class SkyWardenEngine {
       }
     }
     e.pos.y = clamp(e.pos.y, MIN_ALTITUDE + 10, DOME_CEILING)
-    const to = sub(goal, e.pos)
-    e.yaw = Math.atan2(-to.x, -to.z)
   }
 
   private enemyFire(e: Enemy, dt: number): void {
     const s = this.state
     const stats = ENEMY_STATS[e.kind]
+    if (!Number.isFinite(stats.fireInterval)) return
+
+    // Gunships also carry homing rockets aimed at the player.
+    if (e.kind === 'gunship' && s.ship.alive) {
+      e.specialTimer -= dt
+      if (e.specialTimer <= 0) {
+        e.specialTimer = randRange(this.rng, 4.5, 6.5) / s.mission.difficulty ** 0.5
+        const d = distance(e.pos, s.ship.pos)
+        if (d < 520 && this.index.lineOfSight(e.pos, s.ship.pos)) {
+          const dir = normalize(sub(s.ship.pos, e.pos))
+          this.addProjectile('rocket', 'enemy', add(e.pos, scale(dir, 10)), scale(dir, ROCKET_SPEED), ROCKET_LIFE, null)
+        }
+      }
+    }
+
     e.fireCooldown -= dt
     if (e.fireCooldown > 0) return
     e.fireCooldown = (stats.fireInterval / s.mission.difficulty) * randRange(this.rng, 0.8, 1.3)
 
-    // Shoot at the relay if that's what the drone is after, otherwise the gunship.
-    const goal = (e.kind === 'drone' || e.kind === 'interceptor') && s.beacon ? this.droneGoal(e) : s.ship.pos
+    // Raiders shoot whatever they're after; ground units, turrets and the carrier shoot at you.
+    const goal = FLIERS.has(e.kind) ? this.raiderGoal(e) : s.ship.pos
     const aimingAtShip = goal === s.ship.pos
     if (aimingAtShip && !s.ship.alive) return
     const d = distance(goal, e.pos)
-    if (d > stats.range || !this.index.lineOfSight(e.pos, goal)) return
+    if (d > stats.range + ENEMY_RADIUS[e.kind] || !this.index.lineOfSight(e.pos, goal)) return
     const lead = aimingAtShip ? scale(s.ship.vel, (d / ENEMY_BOLT_SPEED) * 0.6) : v3()
-    const spread = v3(randRange(this.rng, -6, 6), randRange(this.rng, -4, 4), randRange(this.rng, -6, 6))
-    const dir = normalize(sub(add(add(goal, lead), spread), e.pos))
-    this.addProjectile('bolt', 'enemy', add(e.pos, scale(dir, ENEMY_RADIUS[e.kind] + 1)), scale(dir, ENEMY_BOLT_SPEED), ENEMY_BOLT_LIFE, null)
+    const shots = e.kind === 'carrier' ? 3 : e.kind === 'gunship' ? 2 : 1
+    for (let i = 0; i < shots; i++) {
+      const spread = v3(randRange(this.rng, -6, 6), randRange(this.rng, -4, 4), randRange(this.rng, -6, 6))
+      const dir = normalize(sub(add(add(goal, lead), spread), e.pos))
+      this.addProjectile('bolt', 'enemy', add(e.pos, scale(dir, ENEMY_RADIUS[e.kind] + 1)), scale(dir, ENEMY_BOLT_SPEED), ENEMY_BOLT_LIFE, null)
+    }
   }
 
   private damageEnemy(e: Enemy, amount: number): void {
@@ -698,15 +931,26 @@ export class SkyWardenEngine {
     e.hp -= amount
     this.events.push({ type: 'spark', pos: clone(e.pos) })
     if (e.hp > 0) return
-    this.events.push({ type: 'explosion', pos: clone(e.pos), size: e.kind === 'civilian' ? 1 : 1.6 })
+    const size = e.kind === 'carrier' ? 6 : e.kind === 'civilian' || e.kind === 'convoy' ? 1.2 : e.kind === 'depot' ? 2.4 : 1.6
+    this.events.push({ type: 'explosion', pos: clone(e.pos), size })
     if (e.kind === 'civilian') {
       s.score = Math.max(0, s.score - SCORE_CIVILIAN_PENALTY)
       this.flash(`CIVILIAN HIT  -${SCORE_CIVILIAN_PENALTY}`)
       this.events.push({ type: 'civilianHit' })
       return
     }
+    if (e.kind === 'convoy') {
+      s.mission.convoyLost += 1
+      this.events.push({ type: 'convoy', outcome: 'lost' })
+      this.flash('CONVOY VEHICLE LOST', 1.8)
+      return
+    }
     s.score += Math.round(ENEMY_STATS[e.kind].score * s.mission.difficulty)
     if (e.objective) s.mission.remaining = Math.max(0, s.mission.remaining - 1)
+    if (e.kind === 'carrier') {
+      // Its drones go down with it.
+      for (const d of s.enemies) if (d.kind === 'drone' && !d.objective && d.hp > 0) this.damageEnemy(d, d.hp)
+    }
     if (randChance(this.rng, PICKUP_DROP_CHANCE)) {
       const kind = s.ship.hull < SHIP_MAX_HULL * 0.6 || randChance(this.rng, 0.4) ? 'hull' : 'missiles'
       const pos = v3(e.pos.x, Math.max(e.pos.y, 20), e.pos.z)
@@ -728,12 +972,16 @@ export class SkyWardenEngine {
           const dir = rotateToward(normalize(p.vel), normalize(sub(target.pos, p.pos)), MISSILE_TURN_RATE * dt)
           p.vel = scale(dir, Math.max(speed, MISSILE_SPEED))
         }
+      } else if (p.kind === 'rocket' && s.ship.alive) {
+        const dir = rotateToward(normalize(p.vel), normalize(sub(s.ship.pos, p.pos)), ROCKET_TURN_RATE * dt)
+        p.vel = scale(dir, ROCKET_SPEED)
       }
       const from = p.pos
       p.pos = add(p.pos, scale(p.vel, dt))
       if (p.life <= 0) continue
       if (p.pos.y <= 0 || this.index.pointBlocked(p.pos)) {
-        this.events.push(p.kind === 'missile' ? { type: 'explosion', pos: clone(p.pos), size: 0.8 } : { type: 'spark', pos: clone(p.pos) })
+        const big = p.kind === 'missile' || p.kind === 'rocket'
+        this.events.push(big ? { type: 'explosion', pos: clone(p.pos), size: 0.8 } : { type: 'spark', pos: clone(p.pos) })
         continue
       }
       if (this.resolveHit(p, from)) continue
@@ -747,7 +995,7 @@ export class SkyWardenEngine {
     const s = this.state
     if (p.owner === 'player') {
       for (const e of s.enemies) {
-        if (e.hp <= 0) continue
+        if (e.hp <= 0 || e.kind === 'convoy') continue // no friendly fire on the convoy
         const r = ENEMY_RADIUS[e.kind] + (p.kind === 'missile' ? 3 : 1)
         if (segmentSphere(from, p.pos, e.pos, r)) {
           this.damageEnemy(e, p.kind === 'missile' ? MISSILE_DAMAGE : CANNON_DAMAGE)
@@ -757,14 +1005,22 @@ export class SkyWardenEngine {
       }
       return false
     }
+    const damage = p.kind === 'rocket' ? ROCKET_DAMAGE : ENEMY_BOLT_DAMAGE
     if (s.ship.alive && segmentSphere(from, p.pos, s.ship.pos, SHIP_RADIUS + 1)) {
-      this.damageShip(ENEMY_BOLT_DAMAGE)
-      this.events.push({ type: 'spark', pos: clone(p.pos) })
+      this.damageShip(damage)
+      this.events.push(p.kind === 'rocket' ? { type: 'explosion', pos: clone(p.pos), size: 0.9 } : { type: 'spark', pos: clone(p.pos) })
       return true
+    }
+    for (const c of s.enemies) {
+      if (c.kind !== 'convoy' || c.hp <= 0) continue
+      if (segmentSphere(from, p.pos, c.pos, ENEMY_RADIUS.convoy + 1)) {
+        this.damageEnemy(c, damage)
+        return true
+      }
     }
     const b = s.beacon
     if (b && b.hp > 0 && p.pos.y < BEACON_HEIGHT && Math.hypot(p.pos.x - b.pos.x, p.pos.z - b.pos.z) < BEACON_RADIUS) {
-      b.hp = Math.max(0, b.hp - ENEMY_BOLT_DAMAGE)
+      b.hp = Math.max(0, b.hp - damage)
       this.events.push({ type: 'spark', pos: clone(p.pos) })
       if (b.hp === 0) this.events.push({ type: 'explosion', pos: add(b.pos, v3(0, BEACON_HEIGHT / 2, 0)), size: 4 })
       return true
@@ -799,7 +1055,7 @@ export function splitIntoWaves(spawns: MissionSpawn[], waves: number): MissionSp
       if (count > 0) out[w].push({ kind: sp.kind, count })
     }
   }
-  return out.filter((w) => w.length > 0)
+  return out
 }
 
 /** Does the segment a→b pass within r of centre c? */

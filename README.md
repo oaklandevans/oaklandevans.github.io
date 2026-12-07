@@ -28,14 +28,21 @@ A faithful clone of the 1979 arcade classic — rotate and thrust your ship with
 
 ## 🚁 Sky Warden
 
-An original 3D flight shooter: pilot a police VTOL gunship over a neon city sealed under a glass dome. Hover, strafe and climb between the towers, lock on to hostile drones, rooftop turrets and smuggler cars, and keep your fire off the civilian traffic below. Built with Three.js, with a bloom pass for the neon and lighting.
+An original 3D flight shooter: pilot a Warden Corps VTOL gunship through the domed colony of Halcyon Reach and take apart the Cinder syndicate over a 30-mission campaign. Hover, strafe and climb between the towers, lock on to drones, gunships, bombers and rooftop turrets, and keep your fire off the civilian traffic below. Built with Three.js, with a bloom pass for the neon and lighting.
 
 ### Features
-- **Two Districts**: The smoggy Central Dome is a canyon of stepped skyscrapers, skybridges, neon blade signs, billboards, searchlights and airborne traffic lanes; the Foundry Dome is a sprawl of storage tanks, flaring smokestacks and pipe racks under orange haze.
+- **30-Mission Campaign**: Five acts, each in its own district, ending in a fight with the syndicate's carrier. Missions include patrol routes through checkpoint rings, timed intercepts, convoy escorts, rooftop bombing runs, multi-wave defence of a key structure, and straight search-and-destroy.
+- **Five Districts**:
+  - The smoggy Central Dome is a canyon of stepped skyscrapers, skybridges, neon signs, searchlights and airborne traffic lanes.
+  - The Foundry Dome is a sprawl of tanks, flaring smokestacks and pipe racks under orange haze.
+  - The Greenbelt Dome is crop fields, glowing greenhouses and grain silos.
+  - Deepcut Mines is a canyon of rock mesas with road tunnels.
+  - High Dock is an open shipyard deck over an ocean planet, with docked ships, hangars and cranes.
+- **Training & Progress**: Five training missions, plus a mission select screen that unlocks as you go. Progress is saved in the browser.
 - **VTOL Flight Model**: Thrust forward, strafe, turn and climb independently, with drag and collision damage when you clip a building.
 - **Weapons & Targeting**: A rapid-fire cannon that leads a locked target, plus a limited stock of homing missiles. Hostiles ahead are auto-targeted, and you can cycle targets by hand.
-- **Six Missions**: Patrol, timed intercepts, turret clearing and relay-tower defence. They loop with rising difficulty.
-- **HUD & Radar**: Hull, missiles, altitude and speed, a rotating radar, target brackets with range and health, and off-screen target arrows.
+- **Enemies**: Drones, interceptors, rocket-firing gunships, bombers, hover tanks, rooftop turrets, getaway runners and fuel depots. Three gunships per mission; a failed mission can be retried straight away.
+- **HUD & Radar**: Hull, missiles, altitude and speed, a live objective line, a rotating radar, target brackets with range and health, a waypoint marker for the next objective, and off-screen arrows.
 - **Civilians & Pickups**: Shooting civilian cars costs points; destroyed hostiles can drop hull repairs and missile reloads.
 - **Keyboard or Controller**: Plays with keyboard or any Bluetooth gamepad (Xbox, PlayStation, Switch Pro, 8BitDo) through the browser Gamepad API.
 
@@ -50,6 +57,7 @@ An original 3D flight shooter: pilot a police VTOL gunship over a neon city seal
 | Next target | `Tab` | RB or Y |
 | Pause | `P` / `Esc` | Start |
 | Mute | `M` | — |
+| Menus | Arrows, `Enter`, `Esc` | D-pad or stick, A, B |
 
 ## 🛠️ Technologies Used
 - **React**: Frontend framework for building the user interface.

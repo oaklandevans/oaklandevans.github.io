@@ -17,7 +17,7 @@ describe('city generation', () => {
 
   it('keeps every ground building off the roads', () => {
     const half = ROAD_WIDTH / 2
-    for (const b of city.buildings.filter((x) => x.style !== 'bridge' && x.style !== 'pipe')) {
+    for (const b of city.buildings.filter((x) => x.base === 0)) {
       for (const line of city.roadLinesX) {
         expect(b.maxX <= line - half || b.minX >= line + half).toBe(true)
       }
@@ -41,6 +41,43 @@ describe('city generation', () => {
     }
     // pipe racks clear the road traffic underneath
     for (const p of plant.buildings.filter((b) => b.style === 'pipe')) expect(p.base).toBeGreaterThanOrEqual(9)
+  })
+
+  it('lays out crop fields, greenhouses and silos in the farm dome', () => {
+    const farm = generateCity(mulberry32(2), 'agri')
+    expect(farm.fields.length).toBeGreaterThan(30)
+    for (const style of ['greenhouse', 'silo'] as const) expect(farm.buildings.some((b) => b.style === style)).toBe(true)
+    // fields stay inside their blocks, off the roads
+    const half = ROAD_WIDTH / 2
+    for (const f of farm.fields) {
+      for (const line of farm.roadLinesX) expect(f.maxX <= line - half + 0.01 || f.minX >= line + half - 0.01).toBe(true)
+    }
+  })
+
+  it('carves the mines from rock mesas with tunnels over the roads', () => {
+    const mine = generateCity(mulberry32(2), 'mining')
+    const rock = mine.buildings.filter((b) => b.style === 'rock')
+    expect(rock.length).toBeGreaterThan(200)
+    const tunnels = rock.filter((b) => b.base > 0)
+    expect(tunnels.length).toBeGreaterThan(5)
+    for (const t of tunnels) expect(t.base).toBeGreaterThanOrEqual(20) // room for the gunship underneath
+  })
+
+  it('builds hangars, gantries and docked hulls on the orbital deck', () => {
+    const dock = generateCity(mulberry32(2), 'orbit')
+    for (const style of ['hangar', 'gantry', 'hull'] as const) expect(dock.buildings.some((b) => b.style === style)).toBe(true)
+  })
+
+  it('keeps every intersection clear in every district', () => {
+    for (const district of ['core', 'industrial', 'agri', 'mining', 'orbit'] as const) {
+      const c = generateCity(mulberry32(4), district)
+      const index = new BuildingIndex(c.buildings)
+      for (const line of c.roadLinesX) {
+        for (const lineZ of c.roadLinesZ) {
+          for (const y of [3, 40, 140]) expect(index.pointBlocked(v3(line, y, lineZ))).toBe(false)
+        }
+      }
+    }
   })
 
   it('keeps road intersections clear at every height so spawns are safe', () => {
