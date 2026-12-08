@@ -1,5 +1,5 @@
 import type { GameState } from '../engine/types'
-import { ENEMY_RADIUS } from '../engine/SkyWardenEngine'
+import { ENEMY_RADIUS } from '../engine/SkyCorpEngine'
 import type { OverlayInfo, TargetScreenInfo, WaypointScreenInfo } from './SceneRenderer'
 
 const RADAR_RANGE = 700

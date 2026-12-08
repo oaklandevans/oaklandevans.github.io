@@ -268,7 +268,7 @@ export function buildEnemy(kind: EnemyKind, hue: number): THREE.Group {
       break
     }
     case 'convoy': {
-      // Warden armoured transport: blue-and-white with an amber light bar.
+      // Sky Corp armoured transport: blue-and-white with an amber light bar.
       const shell = lambert(0xdfe5ee, 0x1a1e24)
       g.add(box(4, 2.2, 10, shell, 0, 0, 0))
       g.add(box(4.05, 0.5, 10.05, basic(0x2b7bff), 0, -0.4, 0))

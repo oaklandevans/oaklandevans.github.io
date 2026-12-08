@@ -21,14 +21,14 @@ describe('progress', () => {
   })
 
   it('unlocks the next campaign mission and remembers the best score', () => {
-    let p = recordComplete(emptyProgress(), 'campaign', 0, 'SW-01', 3000, 30)
+    let p = recordComplete(emptyProgress(), 'campaign', 0, 'SC-01', 3000, 30)
     expect(p.unlocked).toBe(1)
-    expect(p.completed).toEqual(['SW-01'])
-    p = recordComplete(p, 'campaign', 0, 'SW-01', 1000, 30) // replaying an earlier mission
+    expect(p.completed).toEqual(['SC-01'])
+    p = recordComplete(p, 'campaign', 0, 'SC-01', 1000, 30) // replaying an earlier mission
     expect(p.unlocked).toBe(1)
-    expect(p.completed).toEqual(['SW-01'])
+    expect(p.completed).toEqual(['SC-01'])
     expect(p.best).toBe(3000)
-    p = recordComplete({ ...p, unlocked: 29 }, 'campaign', 29, 'SW-30', 90000, 30)
+    p = recordComplete({ ...p, unlocked: 29 }, 'campaign', 29, 'SC-30', 90000, 30)
     expect(p.unlocked).toBe(29)
   })
 
@@ -40,8 +40,8 @@ describe('progress', () => {
 
   it('round-trips through storage and survives junk', () => {
     const store = memoryStorage()
-    saveProgress({ unlocked: 7, completed: ['SW-01'], best: 4200 }, store)
-    expect(loadProgress(store)).toEqual({ unlocked: 7, completed: ['SW-01'], best: 4200 })
+    saveProgress({ unlocked: 7, completed: ['SC-01'], best: 4200 }, store)
+    expect(loadProgress(store)).toEqual({ unlocked: 7, completed: ['SC-01'], best: 4200 })
     store.setItem(PROGRESS_KEY, '{not json')
     expect(loadProgress(store)).toEqual(emptyProgress())
     store.setItem(PROGRESS_KEY, JSON.stringify({ unlocked: -3, completed: 'x', best: 'lots' }))

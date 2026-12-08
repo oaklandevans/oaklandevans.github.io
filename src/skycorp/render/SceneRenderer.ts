@@ -3,8 +3,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
-import type { SkyWardenEngine } from '../engine/SkyWardenEngine'
-import { BEACON_HEIGHT } from '../engine/SkyWardenEngine'
+import type { SkyCorpEngine } from '../engine/SkyCorpEngine'
+import { BEACON_HEIGHT } from '../engine/SkyCorpEngine'
 import type { City } from '../engine/city'
 import type { GameEvent, GameState } from '../engine/types'
 import { CHECKPOINT_RADIUS, CITY_HALF, DOME_CEILING } from '../engine/constants'
@@ -83,7 +83,7 @@ export class SceneRenderer {
 
   constructor(
     private canvas: HTMLCanvasElement,
-    private engine: SkyWardenEngine
+    private engine: SkyCorpEngine
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))

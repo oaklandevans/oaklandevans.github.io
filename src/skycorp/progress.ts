@@ -7,7 +7,7 @@ export interface Progress {
   best: number // best score reached on a campaign run
 }
 
-export const PROGRESS_KEY = 'skyWarden.progress.v1'
+export const PROGRESS_KEY = 'skyCorp.progress.v1'
 
 export const emptyProgress = (): Progress => ({ unlocked: 0, completed: [], best: 0 })
 

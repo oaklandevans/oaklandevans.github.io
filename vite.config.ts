@@ -10,7 +10,7 @@ export default defineConfig({
       closeBundle() {
         writeFileSync('dist/.nojekyll', '')
         // GitHub Pages serves 404.html for unknown paths; making it the SPA shell lets
-        // direct links like /sky-warden load the app and React Router take over.
+        // direct links like /sky-corp load the app and React Router take over.
         copyFileSync('dist/index.html', 'dist/404.html')
       }
     }

@@ -26,9 +26,9 @@ A faithful clone of the 1979 arcade classic — rotate and thrust your ship with
 - **Hyperspace**: Panic-teleport across the field, with a small risk of not surviving the jump.
 - **Waves, Lives & Extra Lives**: Clear the field to advance waves; earn a bonus life every 10,000 points.
 
-## 🚁 Sky Warden
+## 🚁 Sky Corp
 
-An original 3D flight shooter: pilot a Warden Corps VTOL gunship through the domed colony of Halcyon Reach and take apart the Cinder syndicate over a 30-mission campaign. Hover, strafe and climb between the towers, lock on to drones, gunships, bombers and rooftop turrets, and keep your fire off the civilian traffic below. Built with Three.js, with a bloom pass for the neon and lighting.
+An original 3D flight shooter: pilot a Sky Corp VTOL gunship through the domed colony of Halcyon Reach and take apart the Cinder syndicate over a 30-mission campaign. Hover, strafe and climb between the towers, lock on to drones, gunships, bombers and rooftop turrets, and keep your fire off the civilian traffic below. Built with Three.js, with a bloom pass for the neon and lighting.
 
 ### Features
 - **30-Mission Campaign**: Five acts, each in its own district, ending in a fight with the syndicate's carrier. Missions include patrol routes through checkpoint rings, timed intercepts, convoy escorts, rooftop bombing runs, multi-wave defence of a key structure, and straight search-and-destroy.
@@ -63,7 +63,7 @@ An original 3D flight shooter: pilot a Warden Corps VTOL gunship through the dom
 - **React**: Frontend framework for building the user interface.
 - **Vite**: Modern build tool for fast development and optimized production builds.
 - **React Router**: For seamless navigation between different projects.
-- **Three.js**: WebGL 3D rendering for Sky Warden.
+- **Three.js**: WebGL 3D rendering for Sky Corp.
 - **CSS3**: Custom styling for a clean and responsive design.
 
 ## 💻 Getting Started
@@ -114,14 +114,14 @@ This project is automatically deployed to GitHub Pages via GitHub Actions whenev
 - **Custom domain**: registered with Cloudflare, with DNS in Cloudflare set to "DNS only" (not proxied) and pointing at GitHub Pages. The domain is configured in the repo's **Settings → Pages**, not with a `CNAME` file, because the site deploys through Actions.
 - **HTTPS**: enforced, using a certificate that GitHub Pages issues and renews automatically.
 - **Redirects**: `www.oaklandevans.com`, `oaklandevans.github.io` and all `http://` URLs redirect to `https://oaklandevans.com`.
-- **Direct links**: the build copies `index.html` to `404.html`, so opening a route such as `/sky-warden` directly loads the app. GitHub Pages still returns those pages with a 404 status code, which can keep them out of search results.
+- **Direct links**: the build copies `index.html` to `404.html`, so opening a route such as `/sky-corp` directly loads the app. GitHub Pages still returns those pages with a 404 status code, which can keep them out of search results.
 
 ## 📂 Project Structure
 - `src/components/`: Reusable React components (e.g., Keyboard).
-- `src/pages/`: Main page components (Home, KeyType, MarioOnline, Asteroids, SkyWarden, About).
+- `src/pages/`: Main page components (Home, KeyType, MarioOnline, Asteroids, SkyCorp, About).
 - `src/game/`: Mario Online's game engine (model/view/controller + sprites).
 - `src/asteroids/`: Asteroids' game engine (`engine/`), canvas renderer (`render/`), and input mapping (`input/`) — deterministic and unit-tested independently of React/canvas.
-- `src/skywarden/`: Sky Warden's simulation (`engine/`), keyboard and gamepad input (`input/`), and Three.js scene, HUD overlay and sound (`render/`). The engine and input are unit-tested without WebGL.
+- `src/skycorp/`: Sky Corp's simulation (`engine/`), keyboard and gamepad input (`input/`), and Three.js scene, HUD overlay and sound (`render/`). The engine and input are unit-tested without WebGL.
 - `src/styles/`: CSS files for styling.
 - `src/utils/`: Utility functions and data (e.g., key mappings, text paragraphs).
 - `public/`: Static assets.

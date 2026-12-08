@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useRef, useState, ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { SkyWardenEngine } from '../skywarden/engine/SkyWardenEngine'
-import type { GamePhase, MissionDef, MissionSet } from '../skywarden/engine/types'
-import { neutralInput } from '../skywarden/engine/types'
-import { SHIP_MAX_HULL } from '../skywarden/engine/constants'
-import { ACT_NAMES, CAMPAIGN, DISTRICT_NAMES, TRAINING, objectiveSummary, objectiveText } from '../skywarden/engine/missions'
-import { actionForCode, keyboardInput, PAUSE_CODES } from '../skywarden/input/keymap'
-import type { KeyAction } from '../skywarden/input/keymap'
-import { BUTTON, firstGamepad, gamepadInput, mergeInputs, startPressed } from '../skywarden/input/gamepad'
-import { SceneRenderer } from '../skywarden/render/SceneRenderer'
-import { drawOverlay } from '../skywarden/render/HudOverlay'
-import { SoundFx } from '../skywarden/render/sound'
-import { loadProgress, recordComplete, saveProgress } from '../skywarden/progress'
-import type { Progress } from '../skywarden/progress'
-import '../styles/SkyWarden.css'
+import { SkyCorpEngine } from '../skycorp/engine/SkyCorpEngine'
+import type { GamePhase, MissionDef, MissionSet } from '../skycorp/engine/types'
+import { neutralInput } from '../skycorp/engine/types'
+import { SHIP_MAX_HULL } from '../skycorp/engine/constants'
+import { ACT_NAMES, CAMPAIGN, DISTRICT_NAMES, TRAINING, objectiveSummary, objectiveText } from '../skycorp/engine/missions'
+import { actionForCode, keyboardInput, PAUSE_CODES } from '../skycorp/input/keymap'
+import type { KeyAction } from '../skycorp/input/keymap'
+import { BUTTON, firstGamepad, gamepadInput, mergeInputs, startPressed } from '../skycorp/input/gamepad'
+import { SceneRenderer } from '../skycorp/render/SceneRenderer'
+import { drawOverlay } from '../skycorp/render/HudOverlay'
+import { SoundFx } from '../skycorp/render/sound'
+import { loadProgress, recordComplete, saveProgress } from '../skycorp/progress'
+import type { Progress } from '../skycorp/progress'
+import '../styles/SkyCorp.css'
 
 interface Hud {
   phase: GamePhase
@@ -38,7 +38,7 @@ const MAX_FRAME_DT_MS = 50
 const HUD_INTERVAL_MS = 100
 const STICK_MENU = 0.6
 
-function readHud(engine: SkyWardenEngine): Hud {
+function readHud(engine: SkyCorpEngine): Hud {
   const s = engine.getState()
   const m = s.mission
   return {
@@ -76,12 +76,12 @@ const ACTS = [1, 2, 3, 4, 5].map((act) => ({
   missions: CAMPAIGN.map((def, index) => ({ def, index })).filter((m) => m.def.act === act)
 }))
 
-export default function SkyWarden(): ReactElement {
+export default function SkyCorp(): ReactElement {
   const navigate = useNavigate()
   const wrapRef = useRef<HTMLDivElement>(null)
   const glRef = useRef<HTMLCanvasElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
-  const engineRef = useRef<SkyWardenEngine | null>(null)
+  const engineRef = useRef<SkyCorpEngine | null>(null)
   const soundRef = useRef<SoundFx | null>(null)
   const heldRef = useRef<Set<KeyAction>>(new Set())
   const pausedRef = useRef(false)
@@ -98,7 +98,7 @@ export default function SkyWarden(): ReactElement {
   const [preview, setPreview] = useState<MissionDef | null>(null)
   const [webglOk] = useState(hasWebGL)
 
-  const refresh = (engine: SkyWardenEngine): void => setHud(readHud(engine))
+  const refresh = (engine: SkyCorpEngine): void => setHud(readHud(engine))
 
   const launch = useCallback((set: MissionSet, index: number): void => {
     const engine = engineRef.current
@@ -158,11 +158,11 @@ export default function SkyWarden(): ReactElement {
     const wrap = wrapRef.current
     if (!gl || !overlay || !wrap) return
 
-    const engine = new SkyWardenEngine()
+    const engine = new SkyCorpEngine()
     engine.reset()
     engineRef.current = engine
     // Dev-only handle for poking at the simulation from the browser console.
-    if (import.meta.env.DEV) (window as unknown as { skyWarden?: SkyWardenEngine }).skyWarden = engine
+    if (import.meta.env.DEV) (window as unknown as { skyCorp?: SkyCorpEngine }).skyCorp = engine
     const renderer = new SceneRenderer(gl, engine)
     const sound = new SoundFx()
     soundRef.current = sound
@@ -185,7 +185,7 @@ export default function SkyWarden(): ReactElement {
       const phase = engine.getState().phase
       return pausedRef.current || phase === 'ready' || phase === 'gameOver' || phase === 'victory'
     }
-    const menuButtons = (): HTMLButtonElement[] => Array.from(wrap.querySelectorAll<HTMLButtonElement>('.sw-menu button:not(:disabled)'))
+    const menuButtons = (): HTMLButtonElement[] => Array.from(wrap.querySelectorAll<HTMLButtonElement>('.sc-menu button:not(:disabled)'))
     const moveFocus = (delta: number): void => {
       const buttons = menuButtons()
       if (buttons.length === 0) return
@@ -329,8 +329,8 @@ export default function SkyWarden(): ReactElement {
   useEffect(() => {
     const wrap = wrapRef.current
     if (!wrap || (inMission && !paused)) return
-    const preferred = wrap.querySelector<HTMLButtonElement>('.sw-menu button[data-default="true"]:not(:disabled)')
-    const first = wrap.querySelector<HTMLButtonElement>('.sw-menu button:not(:disabled)')
+    const preferred = wrap.querySelector<HTMLButtonElement>('.sc-menu button[data-default="true"]:not(:disabled)')
+    const first = wrap.querySelector<HTMLButtonElement>('.sc-menu button:not(:disabled)')
     ;(preferred ?? first)?.focus()
   }, [menuKey, inMission, paused])
 
@@ -343,8 +343,8 @@ export default function SkyWarden(): ReactElement {
 
   if (!webglOk) {
     return (
-      <div className="sw-container">
-        <p className="sw-error">Sky Warden needs WebGL, which this browser doesn't provide.</p>
+      <div className="sc-container">
+        <p className="sc-error">Sky Corp needs WebGL, which this browser doesn't provide.</p>
         <button onClick={() => navigate('/')}>Back to Home</button>
       </div>
     )
@@ -355,31 +355,31 @@ export default function SkyWarden(): ReactElement {
   const shown = preview ?? CAMPAIGN[nextMission]
 
   return (
-    <div className="sw-container">
-      <div className="sw-stage" ref={wrapRef} tabIndex={-1}>
-        <canvas ref={glRef} className="sw-gl" />
-        <canvas ref={overlayRef} className="sw-overlay" />
+    <div className="sc-container">
+      <div className="sc-stage" ref={wrapRef} tabIndex={-1}>
+        <canvas ref={glRef} className="sc-gl" />
+        <canvas ref={overlayRef} className="sc-overlay" />
 
         {hud && inMission && (
           <>
-            <div className="sw-hud sw-hud-left">
-              <div className="sw-meter">
+            <div className="sc-hud sc-hud-left">
+              <div className="sc-meter">
                 <span>HULL</span>
-                <div className="sw-bar">
-                  <div className={`sw-bar-fill ${hullPct < 30 ? 'danger' : ''}`} style={{ width: `${hullPct}%` }} />
+                <div className="sc-bar">
+                  <div className={`sc-bar-fill ${hullPct < 30 ? 'danger' : ''}`} style={{ width: `${hullPct}%` }} />
                 </div>
               </div>
               <div>MSL {String(hud.missiles).padStart(2, '0')}</div>
               <div>ALT {hud.altitude}m</div>
               <div>SPD {hud.speed}km/h</div>
             </div>
-            <div className="sw-hud sw-hud-right">
+            <div className="sc-hud sc-hud-right">
               <div>SCORE {hud.score}</div>
               <div>GUNSHIPS {'▮'.repeat(Math.max(0, hud.lives))}</div>
-              <div className="sw-district">{DISTRICT_NAMES[hud.def.district]}</div>
+              <div className="sc-district">{DISTRICT_NAMES[hud.def.district]}</div>
             </div>
-            <div className="sw-hud sw-hud-top">
-              <div className="sw-mission">
+            <div className="sc-hud sc-hud-top">
+              <div className="sc-mission">
                 {hud.def.code} · {hud.def.name}
               </div>
               <div>
@@ -387,45 +387,45 @@ export default function SkyWarden(): ReactElement {
                 {hud.timeLeft !== null && <span className={hud.timeLeft < 20 ? 'danger' : ''}> · TIME {formatTime(hud.timeLeft)}</span>}
               </div>
             </div>
-            {hud.message && <div className="sw-message">{hud.message}</div>}
+            {hud.message && <div className="sc-message">{hud.message}</div>}
           </>
         )}
 
         {hud && phase === 'briefing' && !paused && (
-          <div className="sw-banner">
-            <p className="sw-banner-kicker">
+          <div className="sc-banner">
+            <p className="sc-banner-kicker">
               {hud.set === 'training' ? 'TRAINING' : ACT_NAMES[hud.def.act].toUpperCase()} · {hud.def.code} · {DISTRICT_NAMES[hud.def.district].toUpperCase()}
             </p>
             <h2>{hud.def.name}</h2>
             <p>{hud.def.briefing}</p>
-            <p className="sw-objective">OBJECTIVE · {objectiveText(hud.def)}</p>
+            <p className="sc-objective">OBJECTIVE · {objectiveText(hud.def)}</p>
           </div>
         )}
         {hud && phase === 'complete' && (
-          <div className="sw-banner">
+          <div className="sc-banner">
             <h2>MISSION COMPLETE</h2>
             <p>Score {hud.score}</p>
             {hud.set === 'campaign' && hud.index + 1 < CAMPAIGN.length && (
-              <p className="sw-objective">
+              <p className="sc-objective">
                 NEXT · {CAMPAIGN[hud.index + 1].code} {CAMPAIGN[hud.index + 1].name}
               </p>
             )}
           </div>
         )}
         {hud && phase === 'failed' && (
-          <div className="sw-banner danger">
+          <div className="sc-banner danger">
             <h2>MISSION FAILED</h2>
             <p>{hud.failReason}</p>
           </div>
         )}
 
         {paused && hud && (
-          <div className="sw-panel sw-menu" role="dialog" aria-label="Paused">
+          <div className="sc-panel sc-menu" role="dialog" aria-label="Paused">
             <h2>PAUSED</h2>
-            <p className="sw-panel-sub">
+            <p className="sc-panel-sub">
               {hud.def.code} · {hud.def.name}
             </p>
-            <p className="sw-objective">{objectiveText(hud.def)}</p>
+            <p className="sc-objective">{objectiveText(hud.def)}</p>
             <button onClick={togglePause} data-default="true">
               Resume
             </button>
@@ -436,10 +436,10 @@ export default function SkyWarden(): ReactElement {
         )}
 
         {phase === 'ready' && menu === 'title' && (
-          <div className="sw-title">
-            <h1>SKY WARDEN</h1>
-            <p>Warden Corps patrol gunship · Halcyon Reach colony</p>
-            <div className="sw-menu sw-title-menu">
+          <div className="sc-title">
+            <h1>SKY CORP</h1>
+            <p>Sky Corp patrol gunship · Halcyon Reach colony</p>
+            <div className="sc-menu sc-title-menu">
               {canContinue && (
                 <button onClick={() => launch('campaign', nextMission)} data-default="true">
                   Continue · {CAMPAIGN[nextMission].code} {CAMPAIGN[nextMission].name}
@@ -449,21 +449,21 @@ export default function SkyWarden(): ReactElement {
               <button onClick={() => openMenu('select')}>Mission Select</button>
               <button onClick={() => openMenu('training')}>Training</button>
             </div>
-            <p className="sw-hint">Arrows / D-pad to choose · Enter / A to select{progress.best > 0 ? ` · Best score ${progress.best}` : ''}</p>
+            <p className="sc-hint">Arrows / D-pad to choose · Enter / A to select{progress.best > 0 ? ` · Best score ${progress.best}` : ''}</p>
           </div>
         )}
 
         {phase === 'ready' && menu === 'select' && (
-          <div className="sw-panel sw-panel-wide">
+          <div className="sc-panel sc-panel-wide">
             <h2>MISSION SELECT</h2>
-            <div className="sw-select">
-              <div className="sw-menu sw-acts">
+            <div className="sc-select">
+              <div className="sc-menu sc-acts">
                 {ACTS.map((act) => (
                   <section key={act.act}>
                     <h3>
                       {act.name} <span>{DISTRICT_NAMES[act.missions[0].def.district]}</span>
                     </h3>
-                    <div className="sw-mission-grid">
+                    <div className="sc-mission-grid">
                       {act.missions.map(({ def, index }) => {
                         const locked = index > progress.unlocked
                         return (
@@ -476,15 +476,15 @@ export default function SkyWarden(): ReactElement {
                             onFocus={() => setPreview(def)}
                             onMouseEnter={() => setPreview(def)}
                           >
-                            <span className="sw-code">{def.code}</span>
-                            <span className="sw-name">{locked ? 'LOCKED' : def.name}</span>
+                            <span className="sc-code">{def.code}</span>
+                            <span className="sc-name">{locked ? 'LOCKED' : def.name}</span>
                           </button>
                         )
                       })}
                     </div>
                   </section>
                 ))}
-                <button className="sw-back" onClick={() => openMenu('title')}>
+                <button className="sc-back" onClick={() => openMenu('title')}>
                   Back
                 </button>
               </div>
@@ -494,10 +494,10 @@ export default function SkyWarden(): ReactElement {
         )}
 
         {phase === 'ready' && menu === 'training' && (
-          <div className="sw-panel sw-panel-wide">
+          <div className="sc-panel sc-panel-wide">
             <h2>TRAINING</h2>
-            <div className="sw-select">
-              <div className="sw-menu sw-training">
+            <div className="sc-select">
+              <div className="sc-menu sc-training">
                 {TRAINING.map((def, index) => (
                   <button
                     key={def.code}
@@ -506,11 +506,11 @@ export default function SkyWarden(): ReactElement {
                     onFocus={() => setPreview(def)}
                     onMouseEnter={() => setPreview(def)}
                   >
-                    <span className="sw-code">{def.code}</span>
-                    <span className="sw-name">{def.name}</span>
+                    <span className="sc-code">{def.code}</span>
+                    <span className="sc-name">{def.name}</span>
                   </button>
                 ))}
-                <button className="sw-back" onClick={() => openMenu('title')}>
+                <button className="sc-back" onClick={() => openMenu('title')}>
                   Back
                 </button>
               </div>
@@ -520,12 +520,12 @@ export default function SkyWarden(): ReactElement {
         )}
 
         {phase === 'gameOver' && hud && (
-          <div className="sw-panel sw-menu danger" role="dialog" aria-label="Mission failed">
+          <div className="sc-panel sc-menu danger" role="dialog" aria-label="Mission failed">
             <h2>MISSION FAILED</h2>
-            <p className="sw-panel-sub">
+            <p className="sc-panel-sub">
               {hud.def.code} · {hud.def.name}
             </p>
-            <p className="sw-objective">{hud.failReason}</p>
+            <p className="sc-objective">{hud.failReason}</p>
             <button onClick={retry} data-default="true">
               Retry Mission
             </button>
@@ -535,19 +535,19 @@ export default function SkyWarden(): ReactElement {
         )}
 
         {phase === 'victory' && hud && (
-          <div className="sw-panel sw-menu" role="dialog" aria-label="Victory">
+          <div className="sc-panel sc-menu" role="dialog" aria-label="Victory">
             {hud.set === 'campaign' ? (
               <>
                 <h2>CAMPAIGN COMPLETE</h2>
-                <p className="sw-panel-sub">The Cinder syndicate is finished. Halcyon Reach sleeps easy.</p>
+                <p className="sc-panel-sub">The Cinder syndicate is finished. Halcyon Reach sleeps easy.</p>
               </>
             ) : (
               <>
                 <h2>TRAINING COMPLETE</h2>
-                <p className="sw-panel-sub">{hud.def.name} passed.</p>
+                <p className="sc-panel-sub">{hud.def.name} passed.</p>
               </>
             )}
-            <p className="sw-objective">Final score {hud.score}</p>
+            <p className="sc-objective">Final score {hud.score}</p>
             <button onClick={() => openMenu(hud.set === 'training' ? 'training' : 'select')} data-default="true">
               {hud.set === 'training' ? 'Training Menu' : 'Mission Select'}
             </button>
@@ -556,13 +556,13 @@ export default function SkyWarden(): ReactElement {
         )}
       </div>
 
-      <div className="sw-buttons">
+      <div className="sc-buttons">
         {inMission && (
           <>
-            <button id="skyWardenPauseBtn" onClick={togglePause}>
+            <button id="skyCorpPauseBtn" onClick={togglePause}>
               {paused ? 'Resume' : 'Pause'}
             </button>
-            <button id="skyWardenStopBtn" onClick={() => openMenu('title')}>
+            <button id="skyCorpStopBtn" onClick={() => openMenu('title')}>
               Quit Mission
             </button>
           </>
@@ -578,12 +578,12 @@ export default function SkyWarden(): ReactElement {
         >
           {muted ? 'Unmute' : 'Mute'}
         </button>
-        <button id="skyWardenBackBtn" onClick={() => navigate('/')}>
+        <button id="skyCorpBackBtn" onClick={() => navigate('/')}>
           Back to Home
         </button>
       </div>
 
-      <div className="sw-controls">
+      <div className="sc-controls">
         <div>
           <h3>Keyboard</h3>
           <ul>
@@ -606,7 +606,7 @@ export default function SkyWarden(): ReactElement {
           </ul>
         </div>
         <div>
-          <h3>Controller {padName ? <span className="sw-pad-ok">● connected</span> : <span className="sw-pad-none">(press any button to connect)</span>}</h3>
+          <h3>Controller {padName ? <span className="sc-pad-ok">● connected</span> : <span className="sc-pad-none">(press any button to connect)</span>}</h3>
           <ul>
             <li>Left stick: fly / strafe · Right stick: turn / climb</li>
             <li>RT or A: cannon · LT or B: missile · RB or Y: next target</li>
@@ -621,15 +621,15 @@ export default function SkyWarden(): ReactElement {
 
 function MissionCard({ def, locked }: { def: MissionDef; locked: boolean }): ReactElement {
   return (
-    <aside className="sw-card">
-      <p className="sw-banner-kicker">
+    <aside className="sc-card">
+      <p className="sc-banner-kicker">
         {def.act === 0 ? 'TRAINING' : ACT_NAMES[def.act].toUpperCase()} · {DISTRICT_NAMES[def.district].toUpperCase()}
       </p>
       <h3>
         {def.code} · {locked ? 'Classified' : def.name}
       </h3>
       <p>{locked ? 'Finish the missions before this one to unlock the briefing.' : def.briefing}</p>
-      {!locked && <p className="sw-objective">OBJECTIVE · {objectiveText(def)}</p>}
+      {!locked && <p className="sc-objective">OBJECTIVE · {objectiveText(def)}</p>}
     </aside>
   )
 }

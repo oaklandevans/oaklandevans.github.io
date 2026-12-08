@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { SkyWardenEngine, SPAWN_POINT, segmentSphere, splitIntoWaves } from './SkyWardenEngine'
+import { SkyCorpEngine, SPAWN_POINT, segmentSphere, splitIntoWaves } from './SkyCorpEngine'
 import { mulberry32 } from './rng'
 import { neutralInput } from './types'
 import type { Enemy, InputState } from './types'
@@ -10,11 +10,11 @@ import { CAMPAIGN, TRAINING, objectiveSummary } from './missions'
 
 const emptyCity: City = { district: 'core', buildings: [], fields: [], roadLinesX: [], roadLinesZ: [] }
 
-function makeEngine(city?: City): SkyWardenEngine {
-  return new SkyWardenEngine({ rng: mulberry32(42), city })
+function makeEngine(city?: City): SkyCorpEngine {
+  return new SkyCorpEngine({ rng: mulberry32(42), city })
 }
 
-function step(engine: SkyWardenEngine, seconds: number, input: Partial<InputState> = {}): void {
+function step(engine: SkyCorpEngine, seconds: number, input: Partial<InputState> = {}): void {
   const frames = Math.round(seconds * 60)
   for (let i = 0; i < frames; i++) engine.update(1000 / 60, { ...neutralInput(), ...input })
 }
@@ -22,14 +22,14 @@ function step(engine: SkyWardenEngine, seconds: number, input: Partial<InputStat
 const indexOf = (code: string): number => CAMPAIGN.findIndex((m) => m.code === code)
 
 /** Start a campaign mission on an empty map and skip its briefing. */
-function playing(code: string): SkyWardenEngine {
+function playing(code: string): SkyCorpEngine {
   const engine = makeEngine(emptyCity)
   engine.startMission('campaign', indexOf(code))
   step(engine, MISSION_INTRO_TIME + 0.1)
   return engine
 }
 
-function killAll(engine: SkyWardenEngine, filter: (e: Enemy) => boolean): void {
+function killAll(engine: SkyCorpEngine, filter: (e: Enemy) => boolean): void {
   const s = engine.getState()
   for (const e of s.enemies.filter(filter)) {
     e.hp = 1
@@ -38,7 +38,7 @@ function killAll(engine: SkyWardenEngine, filter: (e: Enemy) => boolean): void {
   step(engine, 0.05)
 }
 
-function shootShip(engine: SkyWardenEngine): void {
+function shootShip(engine: SkyCorpEngine): void {
   const s = engine.getState()
   s.projectiles.push({ id: 9999, kind: 'bolt', owner: 'enemy', pos: v3(s.ship.pos.x, s.ship.pos.y, s.ship.pos.z - 3), vel: v3(0, 0, 300), life: 1, targetId: null })
 }
@@ -68,7 +68,7 @@ describe('campaign content', () => {
   })
 
   it('loads and runs every mission in its real district without errors', () => {
-    const engine = new SkyWardenEngine({ rng: mulberry32(7) })
+    const engine = new SkyCorpEngine({ rng: mulberry32(7) })
     for (const [set, list] of [
       ['campaign', CAMPAIGN],
       ['training', TRAINING]
@@ -92,25 +92,25 @@ describe('mission flow', () => {
     const s = engine.getState()
     expect(s.phase).toBe('briefing')
     expect(s.lives).toBe(START_LIVES)
-    expect(s.mission.def.code).toBe('SW-01')
+    expect(s.mission.def.code).toBe('SC-01')
     step(engine, MISSION_INTRO_TIME + 0.1)
     expect(s.phase).toBe('playing')
   })
 
   it('moves on to the next mission after a win, carrying the score', () => {
-    const engine = playing('SW-02')
+    const engine = playing('SC-02')
     killAll(engine, (e) => e.objective)
     const s = engine.getState()
     expect(s.phase).toBe('complete')
     const score = s.score
     step(engine, 4)
-    expect(engine.getState().mission.def.code).toBe('SW-03')
+    expect(engine.getState().mission.def.code).toBe('SC-03')
     expect(engine.getState().score).toBe(score)
     expect(engine.getState().lives).toBe(START_LIVES)
   })
 
   it('ends in victory after the final mission', () => {
-    const engine = playing('SW-30')
+    const engine = playing('SC-30')
     killAll(engine, (e) => e.kind === 'carrier')
     step(engine, 4)
     expect(engine.getState().phase).toBe('victory')
@@ -126,7 +126,7 @@ describe('mission flow', () => {
   })
 
   it('respawns after losing a gunship, and fails the mission when the last one goes', () => {
-    const engine = playing('SW-02')
+    const engine = playing('SC-02')
     const s = engine.getState()
     s.ship.hull = 1
     shootShip(engine)
@@ -149,7 +149,7 @@ describe('mission flow', () => {
   })
 
   it('retry restarts the same mission with the score it began with', () => {
-    const engine = playing('SW-02')
+    const engine = playing('SC-02')
     const s = engine.getState()
     s.score = 5000
     s.scoreAtStart = 1200
@@ -160,14 +160,14 @@ describe('mission flow', () => {
     expect(engine.getState().phase).toBe('gameOver')
     engine.retry()
     const r = engine.getState()
-    expect(r.mission.def.code).toBe('SW-02')
+    expect(r.mission.def.code).toBe('SC-02')
     expect(r.score).toBe(1200)
     expect(r.lives).toBe(START_LIVES)
     expect(r.phase).toBe('briefing')
   })
 
   it('fails a timed mission when the clock runs out', () => {
-    const engine = playing('SW-03')
+    const engine = playing('SC-03')
     const s = engine.getState()
     s.mission.timeLeft = 0.01
     step(engine, 0.1)
@@ -176,11 +176,11 @@ describe('mission flow', () => {
   })
 
   it('rebuilds the city when a mission is in another district', () => {
-    const engine = new SkyWardenEngine({ rng: mulberry32(5) })
+    const engine = new SkyCorpEngine({ rng: mulberry32(5) })
     engine.start()
     const core = engine.city
     expect(core.district).toBe('core')
-    engine.startMission('campaign', indexOf('SW-19'))
+    engine.startMission('campaign', indexOf('SC-19'))
     expect(engine.city.district).toBe('mining')
     expect(engine.city).not.toBe(core)
     for (const t of engine.getState().enemies.filter((e) => e.kind === 'turret')) {
@@ -191,7 +191,7 @@ describe('mission flow', () => {
 
 describe('objectives', () => {
   it('patrol: the rings must be flown in order before the mission completes', () => {
-    const engine = playing('SW-01')
+    const engine = playing('SC-01')
     const s = engine.getState()
     killAll(engine, (e) => e.objective)
     expect(s.phase).toBe('playing') // ambush cleared, route not flown
@@ -206,7 +206,7 @@ describe('objectives', () => {
   })
 
   it('patrol rings sit over intersections and inside the dome', () => {
-    const engine = new SkyWardenEngine({ rng: mulberry32(9) })
+    const engine = new SkyCorpEngine({ rng: mulberry32(9) })
     engine.startMission('training', 4) // canyon run
     for (const cp of engine.getState().mission.checkpoints) {
       expect(engine.index.pointBlocked(cp)).toBe(false)
@@ -215,7 +215,7 @@ describe('objectives', () => {
   })
 
   it('escort: the convoy follows its route and enough arrivals win the mission', () => {
-    const engine = playing('SW-04')
+    const engine = playing('SC-04')
     const s = engine.getState()
     const convoy = s.enemies.filter((e) => e.kind === 'convoy')
     expect(convoy).toHaveLength(3)
@@ -233,7 +233,7 @@ describe('objectives', () => {
   })
 
   it('escort: losing too many vehicles fails the mission', () => {
-    const engine = playing('SW-04')
+    const engine = playing('SC-04')
     const s = engine.getState()
     const convoy = s.enemies.filter((e) => e.kind === 'convoy')
     for (const c of convoy.slice(0, 2)) {
@@ -247,7 +247,7 @@ describe('objectives', () => {
   })
 
   it("escort: the player's own fire passes through the convoy", () => {
-    const engine = playing('SW-04')
+    const engine = playing('SC-04')
     const s = engine.getState()
     const truck = s.enemies.find((e) => e.kind === 'convoy')!
     const hp = truck.hp
@@ -257,8 +257,8 @@ describe('objectives', () => {
   })
 
   it('bomb: depots sit on rooftops and destroying them all wins', () => {
-    const engine = new SkyWardenEngine({ rng: mulberry32(3) })
-    engine.startMission('campaign', indexOf('SW-09'))
+    const engine = new SkyCorpEngine({ rng: mulberry32(3) })
+    engine.startMission('campaign', indexOf('SC-09'))
     step(engine, MISSION_INTRO_TIME + 0.1)
     const s = engine.getState()
     const depots = s.enemies.filter((e) => e.kind === 'depot')
@@ -269,7 +269,7 @@ describe('objectives', () => {
   })
 
   it('defend: the mission waits for every wave and fails if the structure falls', () => {
-    const engine = playing('SW-06')
+    const engine = playing('SC-06')
     const s = engine.getState()
     expect(s.beacon?.name).toBe('RELAY')
     expect(s.mission.pendingWaves.length).toBeGreaterThan(0)
@@ -282,7 +282,7 @@ describe('objectives', () => {
   })
 
   it('boss: the carrier launches drones and they fall with it', () => {
-    const engine = playing('SW-30')
+    const engine = playing('SC-30')
     const s = engine.getState()
     const carrier = s.enemies.find((e) => e.kind === 'carrier')!
     expect(carrier.objective).toBe(true)
@@ -295,7 +295,7 @@ describe('objectives', () => {
   })
 
   it('gunships fire homing rockets that bend toward the player', () => {
-    const engine = playing('SW-18')
+    const engine = playing('SC-18')
     const s = engine.getState()
     const g: Enemy = {
       id: 555,
@@ -328,7 +328,7 @@ describe('objectives', () => {
 
 describe('flight and combat', () => {
   it('flies forward along the nose and climbs with lift', () => {
-    const engine = playing('SW-02')
+    const engine = playing('SC-02')
     step(engine, 1, { forward: 1, lift: 1 })
     const { pos } = engine.getState().ship
     expect(pos.z).toBeLessThan(SPAWN_POINT.z - 20)
@@ -338,7 +338,7 @@ describe('flight and combat', () => {
   it('takes damage when ramming a building at speed and is pushed out of it', () => {
     const wall = { minX: -50, maxX: 50, minZ: SPAWN_POINT.z - 40, maxZ: SPAWN_POINT.z - 30, base: 0, height: 400, hue: 0, style: 'office' as const, roof: false }
     const engine = makeEngine({ district: 'core', buildings: [wall], fields: [], roadLinesX: [], roadLinesZ: [] })
-    engine.startMission('campaign', indexOf('SW-02'))
+    engine.startMission('campaign', indexOf('SC-02'))
     step(engine, MISSION_INTRO_TIME + 0.1)
     step(engine, 1.5, { forward: 1 })
     const ship = engine.getState().ship
@@ -347,7 +347,7 @@ describe('flight and combat', () => {
   })
 
   it('cannon fire destroys a hostile and scores', () => {
-    const engine = playing('SW-02')
+    const engine = playing('SC-02')
     const s = engine.getState()
     const drone = s.enemies.find((e) => e.kind === 'drone')!
     s.enemies = [drone] // keep the others out of the line of fire
@@ -362,7 +362,7 @@ describe('flight and combat', () => {
   })
 
   it('penalises shooting civilians', () => {
-    const engine = playing('SW-02')
+    const engine = playing('SC-02')
     const s = engine.getState()
     s.score = 1000
     const civ = s.enemies.find((e) => e.kind === 'civilian')!
@@ -376,7 +376,7 @@ describe('flight and combat', () => {
   })
 
   it('auto-acquires and locks a hostile in front of the nose', () => {
-    const engine = playing('SW-02')
+    const engine = playing('SC-02')
     const s = engine.getState()
     const drone = s.enemies.find((e) => e.kind === 'drone')!
     s.enemies = [{ ...drone, id: 777, pos: v3(SPAWN_POINT.x, SPAWN_POINT.y, SPAWN_POINT.z - 200), vel: v3() }]
@@ -386,7 +386,7 @@ describe('flight and combat', () => {
   })
 
   it('homes missiles on the locked target and stops when out of stock', () => {
-    const engine = playing('SW-02')
+    const engine = playing('SC-02')
     const s = engine.getState()
     const drone = { ...s.enemies.find((e) => e.kind === 'drone')!, id: 888, pos: v3(SPAWN_POINT.x + 60, SPAWN_POINT.y + 30, SPAWN_POINT.z - 250), vel: v3() }
     s.enemies = [drone]
@@ -399,7 +399,7 @@ describe('flight and combat', () => {
   })
 
   it('collects pickups', () => {
-    const engine = playing('SW-02')
+    const engine = playing('SC-02')
     const s = engine.getState()
     s.ship.hull = 50
     s.pickups.push({ id: 1, kind: 'hull', pos: { ...s.ship.pos }, life: 10 })

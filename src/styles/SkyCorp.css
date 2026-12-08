@@ -1,4 +1,4 @@
-.sw-container {
+.sc-container {
     width: 100%;
     min-height: 100vh;
     display: flex;
@@ -12,7 +12,7 @@
     box-sizing: border-box;
 }
 
-.sw-stage {
+.sc-stage {
     position: relative;
     width: min(1180px, 96vw);
     aspect-ratio: 16 / 9;
@@ -25,7 +25,7 @@
     outline: none;
 }
 
-.sw-stage:fullscreen {
+.sc-stage:fullscreen {
     width: 100vw;
     height: 100vh;
     max-height: none;
@@ -33,8 +33,8 @@
     border-radius: 0;
 }
 
-.sw-gl,
-.sw-overlay {
+.sc-gl,
+.sc-overlay {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -42,11 +42,11 @@
     display: block;
 }
 
-.sw-overlay {
+.sc-overlay {
     pointer-events: none;
 }
 
-.sw-hud {
+.sc-hud {
     position: absolute;
     color: #7dffb0;
     font-size: 0.85rem;
@@ -58,57 +58,57 @@
     gap: 0.25rem;
 }
 
-.sw-hud-left {
+.sc-hud-left {
     left: 1rem;
     bottom: 1rem;
 }
 
-.sw-hud-right {
+.sc-hud-right {
     right: 1rem;
     top: 1rem;
     text-align: right;
 }
 
-.sw-hud-top {
+.sc-hud-top {
     left: 50%;
     top: 0.8rem;
     transform: translateX(-50%);
     text-align: center;
 }
 
-.sw-mission {
+.sc-mission {
     color: #ffcf5a;
 }
 
-.sw-hud .danger,
-.sw-bar-fill.danger {
+.sc-hud .danger,
+.sc-bar-fill.danger {
     color: #ff4d6a;
     background-color: #ff4d6a;
 }
 
-.sw-hud span.danger {
+.sc-hud span.danger {
     background: none;
 }
 
-.sw-meter {
+.sc-meter {
     display: flex;
     align-items: center;
     gap: 0.5rem;
 }
 
-.sw-bar {
+.sc-bar {
     width: 140px;
     height: 8px;
     border: 1px solid #7dffb0;
 }
 
-.sw-bar-fill {
+.sc-bar-fill {
     height: 100%;
     background: #7dffb0;
     transition: width 0.15s;
 }
 
-.sw-message {
+.sc-message {
     position: absolute;
     top: 22%;
     left: 50%;
@@ -120,7 +120,7 @@
     pointer-events: none;
 }
 
-.sw-banner {
+.sc-banner {
     position: absolute;
     left: 50%;
     top: 30%;
@@ -134,28 +134,28 @@
     pointer-events: none;
 }
 
-.sw-banner.danger {
+.sc-banner.danger {
     border-color: #ff4d6a;
 }
 
-.sw-banner h2 {
+.sc-banner h2 {
     margin: 0.2rem 0 0.5rem;
     color: #ffffff;
     letter-spacing: 0.12em;
 }
 
-.sw-banner p {
+.sc-banner p {
     margin: 0;
     line-height: 1.4;
 }
 
-.sw-banner-kicker {
+.sc-banner-kicker {
     color: #ffcf5a;
     font-size: 0.8rem;
     letter-spacing: 0.2em;
 }
 
-.sw-title {
+.sc-title {
     position: absolute;
     inset: 0;
     display: flex;
@@ -167,7 +167,7 @@
     pointer-events: none;
 }
 
-.sw-title h1 {
+.sc-title h1 {
     margin: 0;
     font-size: clamp(2rem, 6vw, 4rem);
     letter-spacing: 0.3em;
@@ -175,32 +175,32 @@
     text-shadow: 0 0 18px #3ad0ff, 0 0 4px #3ad0ff;
 }
 
-.sw-title p {
+.sc-title p {
     margin: 0;
     color: #9fd8ff;
     letter-spacing: 0.15em;
 }
 
-.sw-blink {
-    animation: sw-blink 1.2s steps(2) infinite;
+.sc-blink {
+    animation: sc-blink 1.2s steps(2) infinite;
     color: #ffcf5a !important;
     margin-top: 1rem !important;
 }
 
-@keyframes sw-blink {
+@keyframes sc-blink {
     50% {
         opacity: 0;
     }
 }
 
-.sw-buttons {
+.sc-buttons {
     display: flex;
     flex-wrap: wrap;
     gap: 0.6rem;
     justify-content: center;
 }
 
-.sw-buttons button {
+.sc-buttons button {
     font-family: monospace;
     font-size: 0.95rem;
     padding: 0.55rem 1.1rem;
@@ -211,11 +211,11 @@
     cursor: pointer;
 }
 
-.sw-buttons button:hover {
+.sc-buttons button:hover {
     background: rgba(58, 208, 255, 0.15);
 }
 
-.sw-controls {
+.sc-controls {
     display: flex;
     flex-wrap: wrap;
     gap: 2.5rem;
@@ -224,19 +224,19 @@
     color: #a9bedb;
 }
 
-.sw-controls h3 {
+.sc-controls h3 {
     margin: 0 0 0.4rem;
     font-size: 0.95rem;
     color: #d9e7ff;
 }
 
-.sw-controls ul {
+.sc-controls ul {
     margin: 0;
     padding-left: 1rem;
     line-height: 1.8;
 }
 
-.sw-controls kbd {
+.sc-controls kbd {
     border: 1px solid #4a5d7e;
     border-radius: 3px;
     padding: 0 0.3rem;
@@ -244,28 +244,28 @@
     background: #101a2c;
 }
 
-.sw-pad-ok {
+.sc-pad-ok {
     color: #3dff8a;
     font-weight: normal;
 }
 
-.sw-pad-none {
+.sc-pad-none {
     color: #6c7d98;
     font-weight: normal;
 }
 
-.sw-error {
+.sc-error {
     color: #ff4d6a;
 }
 
 /* ------------------------------------------------------------ campaign HUD */
 
-.sw-district {
+.sc-district {
     color: #9fd8ff;
     font-size: 0.75rem;
 }
 
-.sw-objective {
+.sc-objective {
     margin-top: 0.6rem !important;
     color: #ffcf5a;
     font-size: 0.85rem;
@@ -274,12 +274,12 @@
 
 /* ------------------------------------------------------------ menus */
 
-.sw-title .sw-menu,
-.sw-panel {
+.sc-title .sc-menu,
+.sc-panel {
     pointer-events: auto;
 }
 
-.sw-title-menu {
+.sc-title-menu {
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -288,7 +288,7 @@
     min-width: min(360px, 80%);
 }
 
-.sw-menu button {
+.sc-menu button {
     font-family: monospace;
     font-size: 0.95rem;
     letter-spacing: 0.06em;
@@ -301,9 +301,9 @@
     text-align: left;
 }
 
-.sw-menu button:hover,
-.sw-menu button:focus-visible,
-.sw-menu button:focus {
+.sc-menu button:hover,
+.sc-menu button:focus-visible,
+.sc-menu button:focus {
     outline: none;
     color: #ffffff;
     background: rgba(58, 208, 255, 0.22);
@@ -311,7 +311,7 @@
     box-shadow: 0 0 0.8em rgba(58, 208, 255, 0.45);
 }
 
-.sw-menu button:disabled {
+.sc-menu button:disabled {
     cursor: default;
     color: #4a5d7e;
     border-color: rgba(74, 93, 126, 0.5);
@@ -319,18 +319,18 @@
     box-shadow: none;
 }
 
-.sw-menu button.done .sw-code::after {
+.sc-menu button.done .sc-code::after {
     content: ' ✓';
     color: #3dff8a;
 }
 
-.sw-hint {
+.sc-hint {
     margin-top: 0.9rem !important;
     font-size: 0.75rem;
     color: #6c8fb8 !important;
 }
 
-.sw-panel {
+.sc-panel {
     position: absolute;
     left: 50%;
     top: 50%;
@@ -348,34 +348,34 @@
     box-shadow: 0 0 2em rgba(0, 0, 0, 0.6);
 }
 
-.sw-panel.danger {
+.sc-panel.danger {
     border-color: #ff4d6a;
 }
 
-.sw-panel h2 {
+.sc-panel h2 {
     margin: 0 0 0.2rem;
     text-align: center;
     color: #ffffff;
     letter-spacing: 0.18em;
 }
 
-.sw-panel-sub {
+.sc-panel-sub {
     margin: 0;
     text-align: center;
     color: #9fd8ff;
 }
 
-.sw-panel .sw-objective {
+.sc-panel .sc-objective {
     text-align: center;
     margin: 0 0 0.6rem !important;
 }
 
-.sw-panel-wide {
+.sc-panel-wide {
     width: min(1040px, 96%);
     height: 92%;
 }
 
-.sw-select {
+.sc-select {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(220px, 34%);
     gap: 1rem;
@@ -383,8 +383,8 @@
     flex: 1;
 }
 
-.sw-acts,
-.sw-training {
+.sc-acts,
+.sc-training {
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -392,26 +392,26 @@
     padding-right: 0.4rem;
 }
 
-.sw-acts section h3 {
+.sc-acts section h3 {
     margin: 0 0 0.3rem;
     font-size: 0.8rem;
     letter-spacing: 0.12em;
     color: #ffcf5a;
 }
 
-.sw-acts section h3 span {
+.sc-acts section h3 span {
     color: #6c8fb8;
     font-weight: normal;
 }
 
-.sw-mission-grid {
+.sc-mission-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
     gap: 0.35rem;
 }
 
-.sw-mission-grid button,
-.sw-training button:not(.sw-back) {
+.sc-mission-grid button,
+.sc-training button:not(.sc-back) {
     display: flex;
     flex-direction: column;
     gap: 0.1rem;
@@ -419,55 +419,55 @@
     font-size: 0.8rem;
 }
 
-.sw-code {
+.sc-code {
     color: #ffcf5a;
     font-size: 0.7rem;
 }
 
-.sw-menu button:disabled .sw-code {
+.sc-menu button:disabled .sc-code {
     color: #4a5d7e;
 }
 
-.sw-name {
+.sc-name {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.sw-back {
+.sc-back {
     align-self: flex-start;
     margin-top: 0.3rem;
 }
 
-.sw-card {
+.sc-card {
     border-left: 1px solid rgba(58, 208, 255, 0.35);
     padding-left: 1rem;
     overflow-y: auto;
 }
 
-.sw-card h3 {
+.sc-card h3 {
     margin: 0.3rem 0 0.6rem;
     color: #ffffff;
     letter-spacing: 0.08em;
 }
 
-.sw-card p {
+.sc-card p {
     margin: 0;
     line-height: 1.45;
     font-size: 0.85rem;
 }
 
-.sw-panel .sw-card .sw-objective {
+.sc-panel .sc-card .sc-objective {
     text-align: left;
     margin-top: 0.8rem !important;
 }
 
 @media (max-width: 720px) {
-    .sw-select {
+    .sc-select {
         grid-template-columns: 1fr;
     }
 
-    .sw-card {
+    .sc-card {
         display: none;
     }
 }

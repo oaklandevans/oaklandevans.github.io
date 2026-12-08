@@ -5,7 +5,7 @@ import type { District } from './city'
  * Story: the colony of Halcyon Reach lives in a ring of domes. A crime syndicate called Cinder
  * starts with street gangs in the Central Dome, takes over the foundries, starves the farm dome,
  * builds weapons in the mines, then makes a run for its carrier at the orbital shipyard. You fly
- * a Warden Corps patrol gunship through all of it.
+ * a Sky Corp patrol gunship through all of it.
  */
 
 export const DISTRICT_NAMES: Record<District, string> = {
@@ -21,18 +21,18 @@ export const ACT_NAMES = ['Training', 'Act I · Street Level', 'Act II · Hard L
 export const CAMPAIGN: MissionDef[] = [
   // ------------------------------------------------------------ Act I: Central Dome
   {
-    code: 'SW-01',
+    code: 'SC-01',
     name: 'First Watch',
     act: 1,
     district: 'core',
     objective: 'patrol',
-    briefing: 'Welcome to the Corps, Warden. Fly the market patrol route and keep your eyes open. Cinder gangs have been testing our response times.',
+    briefing: 'Welcome to Sky Corp, pilot. Fly the market patrol route and keep your eyes open. Cinder gangs have been testing our response times.',
     checkpoints: 5,
     spawns: [{ kind: 'drone', count: 3 }],
     civilians: 14
   },
   {
-    code: 'SW-02',
+    code: 'SC-02',
     name: 'Night Shift',
     act: 1,
     district: 'core',
@@ -42,7 +42,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 14
   },
   {
-    code: 'SW-03',
+    code: 'SC-03',
     name: 'Smuggler Run',
     act: 1,
     district: 'core',
@@ -53,7 +53,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 20
   },
   {
-    code: 'SW-04',
+    code: 'SC-04',
     name: 'Hot Cargo',
     act: 1,
     district: 'core',
@@ -66,7 +66,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 12
   },
   {
-    code: 'SW-05',
+    code: 'SC-05',
     name: 'Rooftop Nests',
     act: 1,
     district: 'core',
@@ -79,13 +79,13 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 12
   },
   {
-    code: 'SW-06',
+    code: 'SC-06',
     name: 'Relay Guard',
     act: 1,
     district: 'core',
     objective: 'defend',
     defendName: 'RELAY',
-    briefing: 'Cinder is going after the district comms relay to blind the Corps. Hold off every wave. If the relay falls, so does the mission.',
+    briefing: 'Cinder is going after the district comms relay to blind Sky Corp. Hold off every wave. If the relay falls, so does the mission.',
     spawns: [
       { kind: 'drone', count: 8 },
       { kind: 'interceptor', count: 2 }
@@ -94,7 +94,7 @@ export const CAMPAIGN: MissionDef[] = [
   },
   // ------------------------------------------------------------ Act II: Foundry Dome
   {
-    code: 'SW-07',
+    code: 'SC-07',
     name: 'Hard Hats',
     act: 2,
     district: 'industrial',
@@ -107,7 +107,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 10
   },
   {
-    code: 'SW-08',
+    code: 'SC-08',
     name: 'Slag Run',
     act: 2,
     district: 'industrial',
@@ -119,7 +119,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 12
   },
   {
-    code: 'SW-09',
+    code: 'SC-09',
     name: 'Pressure Point',
     act: 2,
     district: 'industrial',
@@ -133,7 +133,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 8
   },
   {
-    code: 'SW-10',
+    code: 'SC-10',
     name: 'Ore Train',
     act: 2,
     district: 'industrial',
@@ -149,7 +149,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 8
   },
   {
-    code: 'SW-11',
+    code: 'SC-11',
     name: 'Blackout',
     act: 2,
     district: 'industrial',
@@ -164,7 +164,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 10
   },
   {
-    code: 'SW-12',
+    code: 'SC-12',
     name: 'Furnace Heart',
     act: 2,
     district: 'industrial',
@@ -180,7 +180,7 @@ export const CAMPAIGN: MissionDef[] = [
   },
   // ------------------------------------------------------------ Act III: Greenbelt Dome
   {
-    code: 'SW-13',
+    code: 'SC-13',
     name: 'Green Shift',
     act: 3,
     district: 'agri',
@@ -191,7 +191,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 10
   },
   {
-    code: 'SW-14',
+    code: 'SC-14',
     name: 'Crop Dusters',
     act: 3,
     district: 'agri',
@@ -204,7 +204,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 10
   },
   {
-    code: 'SW-15',
+    code: 'SC-15',
     name: 'Harvest Convoy',
     act: 3,
     district: 'agri',
@@ -220,7 +220,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 8
   },
   {
-    code: 'SW-16',
+    code: 'SC-16',
     name: 'Silo Raid',
     act: 3,
     district: 'agri',
@@ -234,7 +234,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 8
   },
   {
-    code: 'SW-17',
+    code: 'SC-17',
     name: 'Dry Season',
     act: 3,
     district: 'agri',
@@ -249,7 +249,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 6
   },
   {
-    code: 'SW-18',
+    code: 'SC-18',
     name: 'Scarecrow',
     act: 3,
     district: 'agri',
@@ -263,7 +263,7 @@ export const CAMPAIGN: MissionDef[] = [
   },
   // ------------------------------------------------------------ Act IV: Deepcut Mines
   {
-    code: 'SW-19',
+    code: 'SC-19',
     name: 'Into the Cut',
     act: 4,
     district: 'mining',
@@ -274,7 +274,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 6
   },
   {
-    code: 'SW-20',
+    code: 'SC-20',
     name: 'Tunnel Rats',
     act: 4,
     district: 'mining',
@@ -285,7 +285,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 6
   },
   {
-    code: 'SW-21',
+    code: 'SC-21',
     name: 'Rock Breakers',
     act: 4,
     district: 'mining',
@@ -298,7 +298,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 4
   },
   {
-    code: 'SW-22',
+    code: 'SC-22',
     name: 'Blasting Caps',
     act: 4,
     district: 'mining',
@@ -312,7 +312,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 4
   },
   {
-    code: 'SW-23',
+    code: 'SC-23',
     name: 'Lift Shaft',
     act: 4,
     district: 'mining',
@@ -329,7 +329,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 4
   },
   {
-    code: 'SW-24',
+    code: 'SC-24',
     name: 'Deep Signal',
     act: 4,
     district: 'mining',
@@ -344,7 +344,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 4
   },
   {
-    code: 'SW-25',
+    code: 'SC-25',
     name: 'The Works',
     act: 4,
     district: 'mining',
@@ -360,12 +360,12 @@ export const CAMPAIGN: MissionDef[] = [
   },
   // ------------------------------------------------------------ Act V: High Dock
   {
-    code: 'SW-26',
+    code: 'SC-26',
     name: 'Breakout',
     act: 5,
     district: 'orbit',
     objective: 'intercept',
-    briefing: 'Cinder shuttles have reached the High Dock and are racing for their carrier. You are outside the domes now, Warden. Stop the shuttles.',
+    briefing: 'Cinder shuttles have reached the High Dock and are racing for their carrier. You are outside the domes now, pilot. Stop the shuttles.',
     spawns: [
       { kind: 'runner', count: 3 },
       { kind: 'interceptor', count: 3 }
@@ -374,7 +374,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 6
   },
   {
-    code: 'SW-27',
+    code: 'SC-27',
     name: 'Dry Dock',
     act: 5,
     district: 'orbit',
@@ -385,7 +385,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 6
   },
   {
-    code: 'SW-28',
+    code: 'SC-28',
     name: 'Gauntlet',
     act: 5,
     district: 'orbit',
@@ -398,7 +398,7 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 4
   },
   {
-    code: 'SW-29',
+    code: 'SC-29',
     name: 'Hold the Line',
     act: 5,
     district: 'orbit',
@@ -413,12 +413,12 @@ export const CAMPAIGN: MissionDef[] = [
     civilians: 4
   },
   {
-    code: 'SW-30',
+    code: 'SC-30',
     name: 'Cinderfall',
     act: 5,
     district: 'orbit',
     objective: 'boss',
-    briefing: 'The Cinder carrier is breaking its moorings. It launches drones and bristles with guns. Bring it down, Warden. End this.',
+    briefing: 'The Cinder carrier is breaking its moorings. It launches drones and bristles with guns. Bring it down, pilot. End this.',
     spawns: [{ kind: 'carrier', count: 1 }],
     support: [{ kind: 'interceptor', count: 4 }],
     civilians: 2

@@ -137,7 +137,7 @@ function freshShip(): Ship {
  * The whole simulation, independent of React and Three.js: feed it InputState and elapsed time,
  * read GameState and the per-frame events back out.
  */
-export class SkyWardenEngine {
+export class SkyCorpEngine {
   /** Replaced when a mission moves to another district; the renderer watches for that. */
   city: City
   index: BuildingIndex

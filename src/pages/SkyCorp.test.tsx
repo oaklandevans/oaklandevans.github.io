@@ -3,14 +3,14 @@ import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 // jsdom has no WebGL: stub the Three.js renderer and sound so the page mounts and we can test wiring.
-vi.mock('../skywarden/render/SceneRenderer', () => ({
+vi.mock('../skycorp/render/SceneRenderer', () => ({
   SceneRenderer: class {
     resize = vi.fn()
     render = vi.fn().mockReturnValue(null)
     dispose = vi.fn()
   }
 }))
-vi.mock('../skywarden/render/sound', () => ({
+vi.mock('../skycorp/render/sound', () => ({
   SoundFx: class {
     muted = false
     unlock = vi.fn()
@@ -19,7 +19,7 @@ vi.mock('../skywarden/render/sound', () => ({
   }
 }))
 
-import SkyWarden from './SkyWarden'
+import SkyCorp from './SkyCorp'
 
 beforeEach(() => {
   localStorage.clear()
@@ -38,15 +38,15 @@ afterEach(() => {
 function renderPage() {
   return render(
     <MemoryRouter>
-      <SkyWarden />
+      <SkyCorp />
     </MemoryRouter>
   )
 }
 
-describe('SkyWarden page', () => {
+describe('SkyCorp page', () => {
   it('shows the title menu and controls', () => {
     renderPage()
-    expect(screen.getByText('SKY WARDEN')).toBeInTheDocument()
+    expect(screen.getByText('SKY CORP')).toBeInTheDocument()
     for (const name of ['New Campaign', 'Mission Select', 'Training']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Continue/ })).not.toBeInTheDocument()
     expect(screen.getByText('Keyboard')).toBeInTheDocument()
@@ -70,21 +70,21 @@ describe('SkyWarden page', () => {
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'Mission Select' }))
     expect(screen.getByText('MISSION SELECT')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /SW-01/ })).toBeEnabled()
-    expect(screen.getByRole('button', { name: /SW-02/ })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /SW-30/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /SC-01/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /SC-02/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /SC-30/ })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('button', { name: 'New Campaign' })).toBeInTheDocument()
   })
 
   it('continues from saved progress', () => {
-    localStorage.setItem('skyWarden.progress.v1', JSON.stringify({ unlocked: 3, completed: ['SW-01', 'SW-02', 'SW-03'], best: 9000 }))
+    localStorage.setItem('skyCorp.progress.v1', JSON.stringify({ unlocked: 3, completed: ['SC-01', 'SC-02', 'SC-03'], best: 9000 }))
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'Mission Select' }))
-    expect(screen.getByRole('button', { name: /SW-04/ })).toBeEnabled()
-    expect(screen.getByRole('button', { name: /SW-05/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /SC-04/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /SC-05/ })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-    fireEvent.click(screen.getByRole('button', { name: /Continue · SW-04/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Continue · SC-04/ }))
     expect(screen.getByRole('heading', { name: 'Hot Cargo' })).toBeInTheDocument()
   })
 
