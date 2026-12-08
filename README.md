@@ -1,6 +1,6 @@
 # Oakland Evans - Projects & Tools
 
-Welcome to my personal projects repository. This site hosts various tools and games, starting with **KeyType**, an interactive typing trainer.
+Welcome to my personal projects repository. This site hosts various tools and games: **KeyType**, an interactive typing trainer, Mario Online, Asteroids, and **Sky Corp**, a 3D gunship campaign.
 
 🌐 **Live site:** [oaklandevans.com](https://oaklandevans.com)
 
@@ -30,6 +30,8 @@ A faithful clone of the 1979 arcade classic — rotate and thrust your ship with
 
 An original 3D flight shooter: pilot a Sky Corp VTOL gunship through the domed colony of Halcyon Reach and take apart the Cinder syndicate over a 30-mission campaign. Hover, strafe and climb between the towers, lock on to drones, gunships, bombers and rooftop turrets, and keep your fire off the civilian traffic below. Built with Three.js, with a bloom pass for the neon and lighting.
 
+▶️ **Play:** [oaklandevans.com/sky-corp](https://oaklandevans.com/sky-corp)
+
 ### Features
 - **30-Mission Campaign**: Five acts, each in its own district, ending in a fight with the syndicate's carrier. Missions include patrol routes through checkpoint rings, timed intercepts, convoy escorts, rooftop bombing runs, multi-wave defence of a key structure, and straight search-and-destroy.
 - **Five Districts**:
@@ -38,7 +40,7 @@ An original 3D flight shooter: pilot a Sky Corp VTOL gunship through the domed c
   - The Greenbelt Dome is crop fields, glowing greenhouses and grain silos.
   - Deepcut Mines is a canyon of rock mesas with road tunnels.
   - High Dock is an open shipyard deck over an ocean planet, with docked ships, hangars and cranes.
-- **Training & Progress**: Five training missions, plus a mission select screen that unlocks as you go. Progress is saved in the browser.
+- **Menus & Progress**: Continue, New Campaign, Mission Select (grouped by act, with later missions locked until you reach them) and Training. There are also pause and mission-failed screens with Retry. Progress is saved in the browser.
 - **VTOL Flight Model**: Thrust forward, strafe, turn and climb independently, with drag and collision damage when you clip a building.
 - **Weapons & Targeting**: A rapid-fire cannon that leads a locked target, plus a limited stock of homing missiles. Hostiles ahead are auto-targeted, and you can cycle targets by hand.
 - **Enemies**: Drones, interceptors, rocket-firing gunships, bombers, hover tanks, rooftop turrets, getaway runners and fuel depots. Three gunships per mission; a failed mission can be retried straight away.
@@ -58,6 +60,21 @@ An original 3D flight shooter: pilot a Sky Corp VTOL gunship through the domed c
 | Pause | `P` / `Esc` | Start |
 | Mute | `M` | — |
 | Menus | Arrows, `Enter`, `Esc` | D-pad or stick, A, B |
+
+### Campaign
+| Act | District | Missions |
+| --- | --- | --- |
+| I · Street Level | Central Dome | SC-01 – SC-06 |
+| II · Hard Labour | Foundry Dome | SC-07 – SC-12 |
+| III · Scorched Earth | Greenbelt Dome | SC-13 – SC-18 |
+| IV · Deep Cover | Deepcut Mines | SC-19 – SC-25 |
+| V · Escape Velocity | High Dock | SC-26 – SC-30 |
+
+Training missions TR-1 to TR-5 cover flying, gunnery, lock-on, convoy escort and a canyon run, and are open from the start.
+
+### Developer notes
+- Progress is stored in `localStorage` under `skyCorp.progress.v1`. Delete that key to start over with only SC-01 unlocked.
+- In development builds (`npm run dev`), the engine is exposed as `window.skyCorp`. For example, `skyCorp.startMission('campaign', 29)` jumps straight to the final mission, and `skyCorp.startMission('training', 0)` starts the first training mission.
 
 ## 🛠️ Technologies Used
 - **React**: Frontend framework for building the user interface.
@@ -121,7 +138,7 @@ This project is automatically deployed to GitHub Pages via GitHub Actions whenev
 - `src/pages/`: Main page components (Home, KeyType, MarioOnline, Asteroids, SkyCorp, About).
 - `src/game/`: Mario Online's game engine (model/view/controller + sprites).
 - `src/asteroids/`: Asteroids' game engine (`engine/`), canvas renderer (`render/`), and input mapping (`input/`) — deterministic and unit-tested independently of React/canvas.
-- `src/skycorp/`: Sky Corp's simulation (`engine/`), keyboard and gamepad input (`input/`), and Three.js scene, HUD overlay and sound (`render/`). The engine and input are unit-tested without WebGL.
+- `src/skycorp/`: Sky Corp's simulation and mission data (`engine/`), keyboard and gamepad input (`input/`), Three.js scene, HUD overlay and sound (`render/`), and saved progress (`progress.ts`). The engine, input and progress are unit-tested without WebGL.
 - `src/styles/`: CSS files for styling.
 - `src/utils/`: Utility functions and data (e.g., key mappings, text paragraphs).
 - `public/`: Static assets.
