@@ -8,9 +8,20 @@ const HUD_AMBER = '#ffcf5a'
 const HUD_RED = '#ff4d6a'
 const HUD_CYAN = '#5ae8ff'
 const HUD_BLUE = '#4a9cff'
+const TOUCH_RADAR_TOP = 96
+
+/** 'touch' moves the radar up under the score readout, out from under the right thumbstick. */
+export type OverlayLayout = 'desktop' | 'touch'
 
 /** 2D layer over the 3D view: crosshair, target bracket, waypoint marker, off-screen arrows and radar. */
-export function drawOverlay(ctx: CanvasRenderingContext2D, w: number, h: number, state: GameState, info: OverlayInfo | null): void {
+export function drawOverlay(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  state: GameState,
+  info: OverlayInfo | null,
+  layout: OverlayLayout = 'desktop'
+): void {
   ctx.clearRect(0, 0, w, h)
   const s = state.ship
   if (state.phase === 'ready' || state.phase === 'gameOver') return
@@ -26,7 +37,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, w: number, h: number,
   drawCrosshair(ctx, w / 2, h / 2 + h * 0.03)
   if (info?.waypoint) drawWaypoint(ctx, w, h, info.waypoint)
   if (info?.target) drawTarget(ctx, w, h, info.target)
-  drawRadar(ctx, w, h, state)
+  drawRadar(ctx, w, h, state, layout)
 }
 
 function drawCrosshair(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
@@ -129,10 +140,11 @@ function drawWaypoint(ctx: CanvasRenderingContext2D, w: number, h: number, p: Wa
   ctx.fillText(`${p.label} ${p.distance}m`, ex, ey + (Math.sin(ang) > 0 ? -16 : 22))
 }
 
-function drawRadar(ctx: CanvasRenderingContext2D, w: number, h: number, state: GameState): void {
+function drawRadar(ctx: CanvasRenderingContext2D, w: number, h: number, state: GameState, layout: OverlayLayout): void {
   const r = Math.min(90, Math.min(w, h) * 0.15)
   const cx = w - r - 16
-  const cy = h - r - 16
+  // On touch screens the bottom corners belong to the thumbsticks, so the radar sits under the score instead.
+  const cy = layout === 'touch' ? TOUCH_RADAR_TOP + r : h - r - 16
   const s = state.ship
   ctx.save()
   ctx.fillStyle = 'rgba(5, 20, 18, 0.65)'

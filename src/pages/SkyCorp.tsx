@@ -8,6 +8,9 @@ import { ACT_NAMES, CAMPAIGN, DISTRICT_NAMES, TRAINING, objectiveSummary, object
 import { actionForCode, keyboardInput, PAUSE_CODES } from '../skycorp/input/keymap'
 import type { KeyAction } from '../skycorp/input/keymap'
 import { BUTTON, firstGamepad, gamepadInput, mergeInputs, startPressed } from '../skycorp/input/gamepad'
+import { neutralTouch, touchInput } from '../skycorp/input/touch'
+import type { TouchState } from '../skycorp/input/touch'
+import TouchControls from '../skycorp/TouchControls'
 import { SceneRenderer } from '../skycorp/render/SceneRenderer'
 import { drawOverlay } from '../skycorp/render/HudOverlay'
 import { SoundFx } from '../skycorp/render/sound'
@@ -68,6 +71,24 @@ function hasWebGL(): boolean {
   }
 }
 
+/** Phones and tablets: no hover, coarse pointer. Touch-screen laptops keep the desktop layout. */
+const TOUCH_QUERY = '(hover: none) and (pointer: coarse)'
+const PORTRAIT_QUERY = '(orientation: portrait)'
+
+function useMedia(query: string): boolean {
+  const get = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches
+  const [matches, setMatches] = useState(get)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const mql = window.matchMedia(query)
+    const onChange = (): void => setMatches(mql.matches)
+    onChange()
+    mql.addEventListener?.('change', onChange)
+    return () => mql.removeEventListener?.('change', onChange)
+  }, [query])
+  return matches
+}
+
 const formatTime = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 const ACTS = [1, 2, 3, 4, 5].map((act) => ({
@@ -84,6 +105,8 @@ export default function SkyCorp(): ReactElement {
   const engineRef = useRef<SkyCorpEngine | null>(null)
   const soundRef = useRef<SoundFx | null>(null)
   const heldRef = useRef<Set<KeyAction>>(new Set())
+  const touchRef = useRef<TouchState>(neutralTouch())
+  const touchModeRef = useRef(false)
   const pausedRef = useRef(false)
   const progressRef = useRef<Progress>(loadProgress())
   const togglePauseRef = useRef<() => void>(() => {})
@@ -97,6 +120,9 @@ export default function SkyCorp(): ReactElement {
   const [progress, setProgress] = useState<Progress>(progressRef.current)
   const [preview, setPreview] = useState<MissionDef | null>(null)
   const [webglOk] = useState(hasWebGL)
+  const touchMode = useMedia(TOUCH_QUERY)
+  const portrait = useMedia(PORTRAIT_QUERY)
+  touchModeRef.current = touchMode
 
   const refresh = (engine: SkyCorpEngine): void => setHud(readHud(engine))
 
@@ -278,12 +304,14 @@ export default function SkyCorp(): ReactElement {
       Object.assign(prevPad, held)
 
       if (!pausedRef.current) {
-        const input = menuActive() ? neutralInput() : mergeInputs(keyboardInput(heldRef.current), gamepadInput(pad))
+        const input = menuActive()
+          ? neutralInput()
+          : mergeInputs(mergeInputs(keyboardInput(heldRef.current), gamepadInput(pad)), touchInput(touchRef.current))
         engine.update(dtMs, input)
         sound.play(engine.getEvents())
       }
       const info = renderer.render(pausedRef.current ? 0 : dtMs / 1000)
-      if (octx) drawOverlay(octx, wrap.clientWidth, wrap.clientHeight, engine.getState(), info)
+      if (octx) drawOverlay(octx, wrap.clientWidth, wrap.clientHeight, engine.getState(), info, touchModeRef.current ? 'touch' : 'desktop')
 
       // Unlock the next mission the moment one is won.
       const state = engine.getState()
@@ -334,6 +362,29 @@ export default function SkyCorp(): ReactElement {
     ;(preferred ?? first)?.focus()
   }, [menuKey, inMission, paused])
 
+  // On phones the stage takes over the whole screen, so stop the page behind it scrolling or bouncing.
+  useEffect(() => {
+    if (!touchMode || !webglOk) return
+    const root = document.documentElement
+    root.classList.add('sc-lock')
+    return () => root.classList.remove('sc-lock')
+  }, [touchMode, webglOk])
+
+  // Turning the phone upright mid-flight pauses, so you don't crash while the rotate prompt is up.
+  const rotatePrompt = touchMode && portrait
+  useEffect(() => {
+    if (rotatePrompt && inMission && !pausedRef.current) togglePause()
+  }, [rotatePrompt, inMission, togglePause])
+
+  const toggleMute = (): void => {
+    const s = soundRef.current
+    if (!s) return
+    s.muted = !s.muted
+    setMuted(s.muted)
+  }
+
+  const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled
+
   const toggleFullscreen = (): void => {
     const el = wrapRef.current
     if (!el) return
@@ -355,10 +406,35 @@ export default function SkyCorp(): ReactElement {
   const shown = preview ?? CAMPAIGN[nextMission]
 
   return (
-    <div className="sc-container">
+    <div className={`sc-container${touchMode ? ' sc-touch' : ''}`}>
       <div className="sc-stage" ref={wrapRef} tabIndex={-1}>
         <canvas ref={glRef} className="sc-gl" />
         <canvas ref={overlayRef} className="sc-overlay" />
+
+        {touchMode && hud && inMission && !paused && <TouchControls stateRef={touchRef} />}
+
+        {/* Menus carry their own Back / Resume / Mute buttons, so the round toolbar only shows in flight and on the title. */}
+        {touchMode && ((inMission && !paused) || (phase === 'ready' && menu === 'title')) && (
+          <div className="sc-touch-bar">
+            {inMission ? (
+              <button onClick={togglePause} aria-label="Pause">
+                Ⅱ
+              </button>
+            ) : (
+              <button onClick={() => navigate('/')} aria-label="Back to Home">
+                ⌂
+              </button>
+            )}
+            <button onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>
+              {muted ? '♪̸' : '♪'}
+            </button>
+            {canFullscreen && (
+              <button onClick={toggleFullscreen} aria-label="Fullscreen">
+                ⛶
+              </button>
+            )}
+          </div>
+        )}
 
         {hud && inMission && (
           <>
@@ -399,6 +475,7 @@ export default function SkyCorp(): ReactElement {
             <h2>{hud.def.name}</h2>
             <p>{hud.def.briefing}</p>
             <p className="sc-objective">OBJECTIVE · {objectiveText(hud.def)}</p>
+            {touchMode && <p className="sc-hint">Left stick fly / strafe · Right stick turn / climb · FIRE cannon · MSL missile · TGT next target</p>}
           </div>
         )}
         {hud && phase === 'complete' && (
@@ -432,6 +509,7 @@ export default function SkyCorp(): ReactElement {
             <button onClick={retry}>Restart Mission</button>
             <button onClick={() => openMenu(hud.set === 'training' ? 'training' : 'select')}>{hud.set === 'training' ? 'Training Menu' : 'Mission Select'}</button>
             <button onClick={() => openMenu('title')}>Main Menu</button>
+            {touchMode && <button onClick={toggleMute}>{muted ? 'Unmute' : 'Mute'}</button>}
           </div>
         )}
 
@@ -449,7 +527,7 @@ export default function SkyCorp(): ReactElement {
               <button onClick={() => openMenu('select')}>Mission Select</button>
               <button onClick={() => openMenu('training')}>Training</button>
             </div>
-            <p className="sc-hint">Arrows / D-pad to choose · Enter / A to select{progress.best > 0 ? ` · Best score ${progress.best}` : ''}</p>
+            <p className="sc-hint">{touchMode ? 'Tap to choose' : 'Arrows / D-pad to choose · Enter / A to select'}{progress.best > 0 ? ` · Best score ${progress.best}` : ''}</p>
           </div>
         )}
 
@@ -554,6 +632,14 @@ export default function SkyCorp(): ReactElement {
             <button onClick={() => openMenu('title')}>Main Menu</button>
           </div>
         )}
+
+        {rotatePrompt && (
+          <div className="sc-rotate" role="dialog" aria-label="Rotate your device">
+            <div className="sc-rotate-icon" aria-hidden="true" />
+            <h2>ROTATE TO LANDSCAPE</h2>
+            <p>Sky Corp flies sideways. Turn your phone to take the controls.</p>
+          </div>
+        )}
       </div>
 
       <div className="sc-buttons">
@@ -568,16 +654,7 @@ export default function SkyCorp(): ReactElement {
           </>
         )}
         <button onClick={toggleFullscreen}>Fullscreen</button>
-        <button
-          onClick={() => {
-            const s = soundRef.current
-            if (!s) return
-            s.muted = !s.muted
-            setMuted(s.muted)
-          }}
-        >
-          {muted ? 'Unmute' : 'Mute'}
-        </button>
+        <button onClick={toggleMute}>{muted ? 'Unmute' : 'Mute'}</button>
         <button id="skyCorpBackBtn" onClick={() => navigate('/')}>
           Back to Home
         </button>

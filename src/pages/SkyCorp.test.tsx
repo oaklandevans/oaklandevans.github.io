@@ -101,3 +101,47 @@ describe('SkyCorp page', () => {
     expect(screen.getByText(/needs WebGL/)).toBeInTheDocument()
   })
 })
+
+describe('SkyCorp page on a touch device', () => {
+  function mockMedia(matching: string[]) {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: matching.includes(query),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn()
+      }))
+    )
+  }
+
+  it('shows on-screen controls in flight and hides them when paused', () => {
+    mockMedia(['(hover: none) and (pointer: coarse)'])
+    renderPage()
+    expect(screen.getByText(/Tap to choose/)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Back to Home' })).toHaveLength(2) // toolbar + page footer (hidden by CSS)
+    fireEvent.click(screen.getByRole('button', { name: 'New Campaign' }))
+    expect(screen.getByRole('button', { name: 'Fire cannon' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Fire missile' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Fly and strafe stick')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Pause' })[0])
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Fire cannon' })).not.toBeInTheDocument()
+  })
+
+  it('asks for landscape and pauses when the phone is upright', () => {
+    mockMedia(['(hover: none) and (pointer: coarse)', '(orientation: portrait)'])
+    renderPage()
+    expect(screen.getByRole('dialog', { name: 'Rotate your device' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'New Campaign' }))
+    expect(screen.getByRole('dialog', { name: 'Paused' })).toBeInTheDocument()
+  })
+
+  it('keeps the desktop layout without a touch screen', () => {
+    mockMedia([])
+    renderPage()
+    expect(screen.queryByText(/Tap to choose/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'New Campaign' }))
+    expect(screen.queryByRole('button', { name: 'Fire cannon' })).not.toBeInTheDocument()
+  })
+})

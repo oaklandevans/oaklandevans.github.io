@@ -61,6 +61,9 @@ An original 3D flight shooter: pilot a Sky Corp VTOL gunship through the domed c
 | Mute | `M` | — |
 | Menus | Arrows, `Enter`, `Esc` | D-pad or stick, A, B |
 
+### Phones and tablets
+On a touch screen the game fills the display and shows twin thumbsticks: the left stick flies and strafes, and the right stick turns and climbs. **FIRE**, **MSL** and **TGT** buttons sit just inboard of the right stick, and a round toolbar at the top left pauses and mutes. Each stick appears wherever your thumb lands. Hold the phone sideways: turning it upright pauses the mission and asks you to rotate. Graphics are the same as on desktop.
+
 ### Campaign
 | Act | District | Missions |
 | --- | --- | --- |
@@ -138,7 +141,7 @@ This project is automatically deployed to GitHub Pages via GitHub Actions whenev
 - `src/pages/`: Main page components (Home, KeyType, MarioOnline, Asteroids, SkyCorp, About).
 - `src/game/`: Mario Online's game engine (model/view/controller + sprites).
 - `src/asteroids/`: Asteroids' game engine (`engine/`), canvas renderer (`render/`), and input mapping (`input/`) — deterministic and unit-tested independently of React/canvas.
-- `src/skycorp/`: Sky Corp's simulation and mission data (`engine/`), keyboard and gamepad input (`input/`), Three.js scene, HUD overlay and sound (`render/`), and saved progress (`progress.ts`). The engine, input and progress are unit-tested without WebGL.
+- `src/skycorp/`: Sky Corp's simulation and mission data (`engine/`), keyboard, gamepad and touch input (`input/`), on-screen touch controls (`TouchControls.tsx`), Three.js scene, HUD overlay and sound (`render/`), and saved progress (`progress.ts`). The engine, input and progress are unit-tested without WebGL.
 - `src/styles/`: CSS files for styling.
 - `src/utils/`: Utility functions and data (e.g., key mappings, text paragraphs).
 - `public/`: Static assets.
