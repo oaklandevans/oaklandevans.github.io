@@ -245,7 +245,11 @@ export function createTerrainMaterial(t: TerrainTextures): MeshStandardNodeMater
   const far = smoothstep(80, 450, dist)
   const tri = (tex: TextureNode, k: number) =>
     vec4(tex.sample(uvX.mul(k))).rgb.mul(w.x).add(vec4(tex.sample(uvY.mul(k))).rgb.mul(w.y)).add(vec4(tex.sample(uvZ.mul(k))).rgb.mul(w.z))
-  const rockColor = mix(tri(rk.color, 1), tri(rk.color, 1 / FAR_SCALE), far)
+  // Close up, a second copy at a different scale is blended in by a 3D noise mask, so the 28 m repeat
+  // doesn't read as a grid on tall walls.
+  const rockMask = smoothstep(-0.35, 0.35, mx_noise_float(P.mul(0.013)))
+  const rockNear = mix(tri(rk.color, 1), tri(rk.color, 0.37), rockMask)
+  const rockColor = mix(rockNear, tri(rk.color, 1 / FAR_SCALE), far)
   const rockArm = vec4(rk.arm.sample(uvX)).rgb.mul(w.x).add(vec4(rk.arm.sample(uvY)).rgb.mul(w.y)).add(vec4(rk.arm.sample(uvZ)).rgb.mul(w.z))
   const nX = decode(rk.normal.sample(uvX))
   const nY = decode(rk.normal.sample(uvY))
@@ -298,8 +302,9 @@ export function createTerrainMaterial(t: TerrainTextures): MeshStandardNodeMater
     .normalize()
 
   // Broad light and dark patches, like weathering and moisture, break up everything at a distance.
-  const patches = mx_noise_float(P.xz.mul(0.0035)).mul(0.5).add(0.5)
-  const speckle = mx_noise_float(P.xz.mul(0.02)).mul(0.5).add(0.5)
+  // 3D noise, so steep walls get them too, not only the ground seen from above.
+  const patches = mx_noise_float(P.mul(0.0035)).mul(0.5).add(0.5)
+  const speckle = mx_noise_float(P.mul(0.02)).mul(0.5).add(0.5)
   color = color.mul(float(0.78).add(patches.mul(0.32)).add(speckle.mul(0.1)))
 
   // Close up, a finer copy of the ground breaks up the repeat.
