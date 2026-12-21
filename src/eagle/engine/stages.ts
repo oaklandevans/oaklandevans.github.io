@@ -43,9 +43,37 @@ export function ceilingAt(t: number): { soft: number; hard: number } {
   }
 }
 
-/** When the eagle is expected to reach distance s, from its average speed so far (cruise until 5 s have passed). */
+/** Distance covered from t0 to t1 flying each stage's cruise speed × pace. */
+function cruiseDistance(t0: number, t1: number, pace = 1): number {
+  let d = 0
+  for (let t = t0; t < t1; ) {
+    const n = stageAtTime(t).n
+    const end = n < STAGES.length ? Math.min(t1, n * STAGE_SECONDS) : t1
+    d += Math.min(DIVE_MAX_MS, CRUISE_MS[n - 1] * pace) * (end - t)
+    t = end
+  }
+  return d
+}
+
+const MIN_PACE = 0.6
+const MAX_PACE = DIVE_MAX_MS / CRUISE_MS[0]
+
+/**
+ * When the eagle is expected to reach distance s. Its pace is how far it has flown against how far
+ * cruise speed would have taken it (1 until 5 s have passed); the estimate flies each later stage's
+ * cruise speed at that pace, so the faster stages ahead are counted.
+ */
 export function arrivalEstimate(s: number, sNow: number, tNow: number, tStart = 0): number {
   const elapsed = tNow - tStart
-  const v = elapsed < 5 ? CRUISE_MS[0] : Math.min(DIVE_MAX_MS, Math.max(CRUISE_MS[0], sNow / elapsed))
-  return tNow + (s - sNow) / v
+  const pace = elapsed < 5 ? 1 : Math.min(MAX_PACE, Math.max(MIN_PACE, sNow / cruiseDistance(tStart, tNow)))
+  let t = tNow
+  let left = s - sNow
+  for (;;) {
+    const n = stageAtTime(t).n
+    const v = Math.min(DIVE_MAX_MS, CRUISE_MS[n - 1] * pace)
+    const end = n < STAGES.length ? n * STAGE_SECONDS : Infinity
+    if (left <= v * (end - t)) return t + left / v
+    left -= v * (end - t)
+    t = end
+  }
 }

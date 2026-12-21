@@ -146,6 +146,11 @@ export class Obstacles {
     return { trees: pick(this.trees), spans: pick(this.spans), waterfalls: pick(this.falls), rocks: pick(this.rocks) }
   }
 
+  /** Power-line spans whose s lies in [s0, s1]. */
+  spansIn(s0: number, s1: number): PowerSpan[] {
+    return this.spans.filter((o) => o.s >= s0 && o.s <= s1)
+  }
+
   treesNear(x: number, z: number, r: number): Tree[] {
     const out: Tree[] = []
     const reach = r + 5

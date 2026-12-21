@@ -25,7 +25,8 @@ const WING_R = 0.08
 /** Fractions of the half-span sampled along each wing; only the inner one counts as a solid hit. */
 const WING_POINTS = [0.35, 0.7, 1.0] as const
 
-function segDist(p: Vec3, a: Vec3, b: Vec3): number {
+/** Distance from p to the segment a–b. */
+export function segDist(p: Vec3, a: Vec3, b: Vec3): number {
   const abx = b.x - a.x
   const aby = b.y - a.y
   const abz = b.z - a.z
