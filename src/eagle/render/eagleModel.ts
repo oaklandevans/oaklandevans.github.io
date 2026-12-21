@@ -19,6 +19,7 @@ import { float, mx_noise_float, positionLocal, vec3, vertexColor } from 'three/t
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { EaglePose } from './eaglePose'
 import { FEATHER_UV, createFeatherAtlas } from './featherTextures'
+import { keepSurfaceTargets } from './mrt'
 import type { FeatherKind } from './featherTextures'
 
 /**
@@ -316,6 +317,7 @@ export function createCodeEagle(): EagleModel {
     opacity: FIRST_PERSON_PRIMARY_OPACITY,
     depthWrite: false
   })
+  fade.mrtNode = keepSurfaceTargets()
   // Body: vertex colours with a fine feathery mottle.
   const bodyMat = new MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0, side: DoubleSide })
   const mottle = mx_noise_float(positionLocal.mul(vec3(90, 140, 45))).mul(0.18).add(float(0.92))

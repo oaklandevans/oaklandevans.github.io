@@ -2,6 +2,7 @@ import { DoubleSide, Mesh, MeshBasicNodeMaterial, PlaneGeometry } from 'three/we
 import type { Scene } from 'three/webgpu'
 import { cameraPosition, float, mx_fractal_noise_float, positionWorld, smoothstep, time, uniform, vec2, vec3 } from 'three/tsl'
 import type { Vec3 } from '../../shared/vec3'
+import { keepSurfaceTargets } from './mrt'
 
 const DECK_BELOW_CEILING_M = 15
 const SIZE_M = 6000
@@ -19,6 +20,7 @@ export class CloudDeck {
     const geo = new PlaneGeometry(SIZE_M, SIZE_M, 1, 1)
     geo.rotateX(-Math.PI / 2)
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide })
+    m.mrtNode = keepSurfaceTargets()
     const drift = vec2(time.mul(3), time.mul(1.2))
     const p = positionWorld.xz.add(drift).mul(0.0022)
     const n = mx_fractal_noise_float(vec3(p.x, p.y, time.mul(0.01)), 4, 2, 0.5).mul(0.5).add(0.5)

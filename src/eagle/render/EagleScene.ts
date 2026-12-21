@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Mesh, MeshStandardNodeMaterial, PCFSoftShadowMap, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu'
+import { AgXToneMapping, Mesh, MeshStandardNodeMaterial, PCFSoftShadowMap, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu'
 import type { BufferGeometry, WebGPURenderer } from 'three/webgpu'
 import type { EagleRun, RunState } from '../engine/run'
 import type { World } from '../engine/world'
@@ -17,6 +17,8 @@ import { CloudDeck } from './clouds'
 import { disposeTextures, loadTerrainTextures } from './assets'
 import type { TerrainTextures } from './assets'
 import { TreeLayer } from './trees'
+import { buildPipeline } from './effects'
+import type { Effect, Pipeline } from './effects'
 import { WaterLayer } from './water'
 import { PowerLineLayer } from './powerLines'
 import { RockLayer } from './rocks'
@@ -33,6 +35,11 @@ const FAR = 6000
 /** Main-thread time per frame for building terrain tiles. */
 const TILE_BUDGET_MS = 4
 const TILE_CHECK_S = 0.25
+const EXPOSURE = 0.6
+/** Auto quality changes rebuild the effects; at most this often. */
+const REBUILD_EVERY_S = 1
+/** Effects to give up first when one fails on this device: the most demanding first. */
+const GIVE_UP_ORDER: Effect[] = ['ssgi', 'ssr', 'ao', 'motionBlur', 'traa', 'bloom']
 
 /** Fixed poses for checking the model by eye (development only). */
 export type PosePreview = 'glide' | 'flap' | 'tuck' | 'landing'
@@ -210,6 +217,11 @@ export class EagleScene {
   private chasePose: CamPose | null = null
   private quality: QualitySettings
   private readonly auto: AutoQuality
+  private pipeline: Pipeline | null = null
+  private readonly brokenEffects = new Set<Effect>()
+  private pendingQuality: QualitySettings | null = null
+  private sinceRebuild = 0
+  private textureRes: '1k' | '2k' = '1k'
   private frameMs = 16
   private size = { w: 1, h: 1, dpr: 1 }
   private lastFov = 0
@@ -232,8 +244,9 @@ export class EagleScene {
     this.auto = new AutoQuality(level)
     this.quality = applyReduceMotion(PRESETS[level], settings.reduceMotion)
 
-    renderer.toneMapping = ACESFilmicToneMapping
-    renderer.toneMappingExposure = 0.55
+    renderer.toneMapping = AgXToneMapping
+    // The sun and sky are tuned for this exposure.
+    renderer.toneMappingExposure = EXPOSURE
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = PCFSoftShadowMap
 
@@ -248,6 +261,10 @@ export class EagleScene {
     this.powerLines = new PowerLineLayer(this.scene)
     this.rocks = new RockLayer(this.scene, this.terrainMaterial)
     this.nest = new NestLayer(this.scene, this.terrainMaterial)
+    // On the WebGL 2 fallback SSR leaves black specks on rippled water (seen in testing); the water
+    // there keeps its sky reflection without it.
+    if (backend === 'webgl2') this.brokenEffects.add('ssr')
+    this.rebuildPipeline()
 
     this.eagle = createCodeEagle()
     this.eagle.object.rotation.order = 'YXZ'
@@ -281,6 +298,8 @@ export class EagleScene {
   }
 
   private async upgradeTextures(): Promise<void> {
+    if (this.textureRes === '2k') return
+    this.textureRes = '2k'
     try {
       const hi = await loadTerrainTextures(this.renderer, '2k', () => undefined, this.textures)
       if (this.disposed) return disposeTextures(hi, this.textures)
@@ -290,6 +309,7 @@ export class EagleScene {
       this.textures = hi
       for (const m of Object.keys(old) as (keyof TerrainTextures)[]) if (old[m].color !== hi[m].color) old[m].color.dispose()
     } catch (err) {
+      this.textureRes = '1k'
       console.warn('Eagle Canyon: 2k textures failed to load; keeping 1k.', err)
     }
   }
@@ -329,12 +349,56 @@ export class EagleScene {
   }
 
   setSettings(s: Settings): void {
+    const was = this.settings
     this.settings = s
-    this.quality = applyReduceMotion(this.quality, s.reduceMotion)
+    if (s.quality !== was.quality || s.reduceMotion !== was.reduceMotion) {
+      this.applyQuality(s.quality === 'auto' ? this.auto.current : PRESETS[s.quality])
+    }
   }
 
-  stats(): { frameMs: number; level: QualityLevel; renderScale: number } {
-    return { frameMs: this.frameMs, level: this.quality.level, renderScale: this.quality.renderScale }
+  /** Change quality: resolution, shadows, effects, trees and (only upward) textures. */
+  private applyQuality(next: QualitySettings): void {
+    const prev = this.quality
+    this.quality = applyReduceMotion(next, this.settings.reduceMotion)
+    this.sinceRebuild = 0
+    this.renderer.setPixelRatio(pixelRatio(this.size.dpr, this.quality.renderScale))
+    this.renderer.setSize(this.size.w, this.size.h, false)
+    if (prev.shadowCascades !== this.quality.shadowCascades || prev.shadowMapSize !== this.quality.shadowMapSize) {
+      this.sky.setShadows(this.camera, this.quality.shadowCascades, this.quality.shadowMapSize)
+    }
+    if (prev.ao !== this.quality.ao || prev.ssr !== this.quality.ssr || prev.ssgi !== this.quality.ssgi || prev.motionBlur !== this.quality.motionBlur) {
+      this.rebuildPipeline()
+    }
+    if (this.quality.textureRes === '2k') void this.upgradeTextures()
+  }
+
+  private rebuildPipeline(): void {
+    this.pipeline?.dispose()
+    this.pipeline = null
+    try {
+      this.pipeline = buildPipeline(this.renderer, this.scene, this.camera, this.quality, this.brokenEffects)
+    } catch (err) {
+      this.giveUpEffect(err)
+    }
+  }
+
+  /** An effect failed: drop the most demanding one still on, say so once, and build again. */
+  private giveUpEffect(err: unknown): void {
+    const on = this.pipeline?.effects ?? new Set<Effect>(GIVE_UP_ORDER.filter((e) => !this.brokenEffects.has(e)))
+    const drop = GIVE_UP_ORDER.find((e) => on.has(e) && !this.brokenEffects.has(e))
+    if (!drop) {
+      console.error('Eagle Canyon: effects failed; drawing without them.', err)
+      this.pipeline?.dispose()
+      this.pipeline = null
+      return
+    }
+    console.warn(`Eagle Canyon: the ${drop} effect failed on this device and is now off.`, err)
+    this.brokenEffects.add(drop)
+    this.rebuildPipeline()
+  }
+
+  stats(): { frameMs: number; level: QualityLevel; renderScale: number; effects: Effect[] } {
+    return { frameMs: this.frameMs, level: this.quality.level, renderScale: this.quality.renderScale, effects: [...(this.pipeline?.effects ?? [])] }
   }
 
   /** Put the camera, eagle, sky and clouds where this state says. */
@@ -397,10 +461,31 @@ export class EagleScene {
     this.tiles.update(state.s, this.camera.position.x, this.camera.position.z, dt, TILE_BUDGET_MS)
     this.trees.update(this.world, state.s, this.camera.position, this.quality, dt)
     this.syncLayers(state)
-    this.renderer.render(this.scene, this.camera)
+    this.draw(state)
     const ms = performance.now() - t0
     this.frameMs += (ms - this.frameMs) * 0.05
-    this.auto.frame(Math.max(ms, dt * 1000))
+    this.sinceRebuild += dt
+    if (this.settings.quality === 'auto') {
+      const next = this.auto.frame(Math.max(ms, dt * 1000))
+      if (next) this.pendingQuality = next
+      if (this.pendingQuality && this.sinceRebuild >= REBUILD_EVERY_S) {
+        this.applyQuality(this.pendingQuality)
+        this.pendingQuality = null
+      }
+    }
+  }
+
+  private draw(state: Readonly<RunState>): void {
+    if (!this.pipeline) {
+      this.renderer.render(this.scene, this.camera)
+      return
+    }
+    this.pipeline.setSpeed(state.eagle.speed)
+    try {
+      this.pipeline.pipeline.render()
+    } catch (err) {
+      this.giveUpEffect(err)
+    }
   }
 
   dispose(): void {
@@ -408,6 +493,7 @@ export class EagleScene {
     this.tiles.clear()
     this.sky.dispose()
     this.clouds.dispose()
+    this.pipeline?.dispose()
     this.terrainMaterial.dispose()
     disposeTextures(this.textures)
     this.eagle.dispose()

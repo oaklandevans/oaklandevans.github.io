@@ -37,6 +37,7 @@ import { mulberry32 } from '../../shared/rng'
 import { rightFromYaw } from '../../shared/vec3'
 import type { Waterfall } from '../engine/obstacles'
 import type { World } from '../engine/world'
+import { keepSurfaceTargets } from './mrt'
 
 const CHUNK_M = 250
 const STEP_M = 5
@@ -201,10 +202,11 @@ function sheetGeometry(f: Waterfall, world: World): BufferGeometry {
 
 function sheetMaterial(streak: CanvasTexture): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, roughness: 0.35, metalness: 0 })
+  m.mrtNode = keepSurfaceTargets()
   const fall = time.mul(FALL_MS / 30)
   const s1 = texture(streak, uv().add(vec2(0, fall.negate()))).a
   const s2 = texture(streak, uv().mul(vec2(1.7, 0.6)).add(vec2(0.3, fall.mul(-0.7)))).a
-  const edge = smoothstep(0, 0.12, uv().x).mul(smoothstep(1, 0.88, uv().x))
+  const edge = smoothstep(0, 0.12, uv().x).mul(smoothstep(0, 0.12, float(1).sub(uv().x)))
   m.colorNode = vec3(0.82, 0.88, 0.9)
   m.emissiveNode = vec3(0.12, 0.14, 0.15)
   m.opacityNode = s1.add(s2).mul(1.3).add(0.12).min(0.92).mul(edge)
@@ -226,6 +228,7 @@ interface SpriteParams {
  */
 function spriteMaterial(p: SpriteParams): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
+  m.mrtNode = keepSurfaceTargets()
   const origin = attribute<'vec3'>('origin', 'vec3')
   const seed = attribute<'vec4'>('seed', 'vec4')
   const life = fract(time.mul(p.rate).mul(seed.x.mul(0.6).add(0.7)).add(seed.y))
@@ -237,7 +240,7 @@ function spriteMaterial(p: SpriteParams): MeshBasicNodeMaterial {
   const camUp = vec4(0, 1, 0, 0).mul(cameraViewMatrix).xyz
   const local = positionLocal
   m.positionNode = origin.add(out).add(up).add(right.mul(local.x.mul(size))).add(camUp.mul(local.y.mul(size)))
-  const radial = smoothstep(0.5, 0.1, length(uv().sub(0.5)))
+  const radial = float(1).sub(smoothstep(0.1, 0.5, length(uv().sub(0.5))))
   m.colorNode = vec3(0.9, 0.93, 0.95)
   m.opacityNode = radial.mul(life.mul(float(1).sub(life)).mul(4)).mul(p.alpha)
   return m
