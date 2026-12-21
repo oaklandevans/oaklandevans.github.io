@@ -17,6 +17,10 @@ import { CloudDeck } from './clouds'
 import { disposeTextures, loadTerrainTextures } from './assets'
 import type { TerrainTextures } from './assets'
 import { TreeLayer } from './trees'
+import { WaterLayer } from './water'
+import { PowerLineLayer } from './powerLines'
+import { RockLayer } from './rocks'
+import { NestLayer } from './nest'
 import { createCodeEagle } from './eagleModel'
 import type { EagleModel } from './eagleModel'
 import { FLAP_STROKE_S, poseFromState } from './eaglePose'
@@ -194,6 +198,10 @@ export class EagleScene {
   private textures: TerrainTextures
   private readonly eagle: EagleModel
   private readonly trees: TreeLayer
+  private readonly water: WaterLayer
+  private readonly powerLines: PowerLineLayer
+  private readonly rocks: RockLayer
+  private readonly nest: NestLayer
   private world: World
   private preview: PosePreview | null = null
   private inspectView: InspectView | null = null
@@ -236,6 +244,10 @@ export class EagleScene {
     this.tiles = new TerrainTiles(this.scene, this.terrainMaterial, run.world)
     this.world = run.world
     this.trees = new TreeLayer(this.scene, renderer, textures)
+    this.water = new WaterLayer(this.scene)
+    this.powerLines = new PowerLineLayer(this.scene)
+    this.rocks = new RockLayer(this.scene, this.terrainMaterial)
+    this.nest = new NestLayer(this.scene, this.terrainMaterial)
 
     this.eagle = createCodeEagle()
     this.eagle.object.rotation.order = 'YXZ'
@@ -260,6 +272,7 @@ export class EagleScene {
     // Compile the shaders before the first frame is shown.
     scene.place(st, 0)
     scene.trees.update(scene.world, st.s, scene.camera.position, scene.quality, 0)
+    scene.syncLayers(st)
     await renderer.compileAsync(scene.scene, scene.camera)
     console.info(`TIMING tiles ${Math.round(t1 - t0)} ms, compile ${Math.round(performance.now() - t1)} ms`)
     opts.onProgress(1)
@@ -356,6 +369,14 @@ export class EagleScene {
     this.sky.update(st.t, cam)
   }
 
+  /** Water, power lines, rocks and the nest follow the run's obstacles. */
+  private syncLayers(st: Readonly<RunState>): void {
+    for (const layer of [this.water, this.powerLines, this.rocks, this.nest]) {
+      layer.sync(this.world, st.s)
+      layer.update(st.t)
+    }
+  }
+
   private placeInspectCamera(v: InspectView): void {
     const bird = this.eagle.object
     bird.updateMatrixWorld()
@@ -375,6 +396,7 @@ export class EagleScene {
     this.place(state, dt)
     this.tiles.update(state.s, this.camera.position.x, this.camera.position.z, dt, TILE_BUDGET_MS)
     this.trees.update(this.world, state.s, this.camera.position, this.quality, dt)
+    this.syncLayers(state)
     this.renderer.render(this.scene, this.camera)
     const ms = performance.now() - t0
     this.frameMs += (ms - this.frameMs) * 0.05
@@ -390,12 +412,18 @@ export class EagleScene {
     disposeTextures(this.textures)
     this.eagle.dispose()
     this.trees.dispose()
+    for (const layer of [this.water, this.powerLines, this.rocks, this.nest]) layer.dispose()
     this.renderer.dispose()
   }
 
   /** For the dev console. */
   get treeCount(): { near: number; far: number } {
     return this.trees.counts
+  }
+
+  get layerCounts(): { river: number; waterfalls: number; spans: number; rocks: number; nest: boolean } {
+    const w = this.water.counts
+    return { river: w.riverChunks, waterfalls: w.waterfalls, spans: this.powerLines.count, rocks: this.rocks.count, nest: this.nest.placed }
   }
 
   get tileCount(): number {
