@@ -8,6 +8,7 @@ const arrival = (s: number): number => s / 20
 function makePath(seed = 1, to = 3000): CanyonPath {
   const p = new CanyonPath(seed, arrival)
   p.extendTo(to)
+  p.placeFinishBy(to)
   return p
 }
 
@@ -73,6 +74,28 @@ describe('CanyonPath', () => {
     expect(p.finishS as number).toBeLessThanOrEqual(6010)
   })
 
+  it('places the finish only when asked, then regrows the path after it', () => {
+    const p = new CanyonPath(1, arrival)
+    p.extendTo(7000)
+    expect(p.finishS).toBeNull()
+    expect(p.placeFinishBy(5900)).toBeNull()
+    const curvy = p.sample(6600)
+    const changed = p.placeFinishBy(6500)
+    expect(p.finishS).toBe(6000)
+    expect(p.endS).toBe(7000)
+    expect(Math.abs(p.headingChange(6000, 7000))).toBeLessThan(1e-9)
+    expect(p.sample(6600).halfWidth).toBeCloseTo(400)
+    // The area covers the centre line past the finish, before and after it was regrown.
+    const box = changed as NonNullable<typeof changed>
+    for (const q of [curvy, p.sample(6600), p.sample(6000), p.sample(7000)]) {
+      expect(q.x).toBeGreaterThanOrEqual(box.minX)
+      expect(q.x).toBeLessThanOrEqual(box.maxX)
+      expect(q.z).toBeGreaterThanOrEqual(box.minZ)
+      expect(q.z).toBeLessThanOrEqual(box.maxZ)
+    }
+    expect(p.placeFinishBy(7000)).toBeNull()
+  })
+
   it('has no finish before the run reaches 300 s', () => {
     expect(makePath(1, 3000).finishS).toBeNull()
   })
@@ -101,6 +124,31 @@ describe('CanyonPath', () => {
     const r = rightFromYaw(smp.heading)
     const far = p.nearest(smp.x + r.x * 900, smp.z + r.z * 900, 1500)
     expect(Math.abs(far.lateral)).toBeGreaterThan(500)
+  })
+
+  it('finds the true nearest point, matching a brute-force search', () => {
+    const path = makePath(7, 4000)
+    const ids = path.segmentIdsNear(-1e6, -1e6, 1e6, 1e6)
+    let seed = 1
+    const rand = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1
+    for (let i = 0; i < 400; i++) {
+      const p = path.sample(Math.abs(rand()) * 3900)
+      const x = p.x + rand() * 900
+      const z = p.z + rand() * 900
+      let best = Infinity
+      for (const id of ids) best = Math.min(best, path.projectSegment(id, x, z)?.d2 ?? Infinity)
+      const near = path.nearestWithin(x, z, p.s, Infinity)
+      expect(near).not.toBeNull()
+      expect(near!.d2).toBeCloseTo(best, 6)
+    }
+  })
+
+  it('gives up beyond the search distance', () => {
+    const path = makePath()
+    const p = path.sample(1000)
+    const r = rightFromYaw(p.heading)
+    expect(path.nearestWithin(p.x + r.x * 900, p.z + r.z * 900, 1000, 800)).toBeNull()
+    expect(path.nearestWithin(p.x + r.x * 700, p.z + r.z * 700, 1000, 800)?.lateral).toBeCloseTo(700, 0)
   })
 
   it('throws for a trimmed range but still samples what is left', () => {

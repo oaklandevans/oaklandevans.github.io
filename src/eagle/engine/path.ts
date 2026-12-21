@@ -25,7 +25,19 @@ export const LAKE_HALF_WIDTH = 400
 export const STRAIGHT_RUN_M = 300
 
 const CELL_M = 100
+/** Numeric grid-cell key (cells stay well inside ±2^20 for any run). */
+const cellKey = (ix: number, iz: number): number => ix * 2097152 + iz
+/** How far an unbounded nearest() search looks: 6.4 km. */
+const MAX_RINGS = 64
 const DEG = Math.PI / 180
+
+/** An axis-aligned area on the ground. */
+export interface Area {
+  minX: number
+  minZ: number
+  maxX: number
+  maxZ: number
+}
 
 interface Segment {
   x: number
@@ -45,7 +57,7 @@ export class CanyonPath {
   private readonly segs: Segment[] = []
   /** Index of segs[0]: segments before it were trimmed. */
   private first = 0
-  private readonly grid = new Map<string, number[]>()
+  private readonly grid = new Map<number, number[]>()
 
   private turnRate = 0 // rad per metre
   private turnTarget = 0
@@ -83,6 +95,41 @@ export class CanyonPath {
     while (this.endS < sMax) this.grow()
   }
 
+  /**
+   * If the estimated arrival at sLimit is past the end of the run, put the finish where it reaches
+   * RUN_SECONDS and regrow the path after it: straight, widening into the lake. Returns the area
+   * the centre line past the finish covered before and after, or null if nothing changed.
+   */
+  placeFinishBy(sLimit: number): Area | null {
+    if (this.finish !== null) return null
+    let hi = Math.floor(Math.min(sLimit, this.endS) / SEGMENT_M)
+    if (hi < this.first || this.arrival(hi * SEGMENT_M) < RUN_SECONDS) return null
+    let lo = this.first
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (this.arrival(mid * SEGMENT_M) >= RUN_SECONDS) hi = mid
+      else lo = mid + 1
+    }
+    const keep = hi - this.first + 1
+    const area: Area = { minX: Infinity, minZ: Infinity, maxX: -Infinity, maxZ: -Infinity }
+    const cover = (from: number): void => {
+      for (let i = from; i < this.segs.length; i++) {
+        const g = this.segs[i]
+        area.minX = Math.min(area.minX, g.x)
+        area.maxX = Math.max(area.maxX, g.x)
+        area.minZ = Math.min(area.minZ, g.z)
+        area.maxZ = Math.max(area.maxZ, g.z)
+      }
+    }
+    const end = this.endS
+    cover(keep - 1)
+    this.segs.length = keep
+    this.finish = hi * SEGMENT_M
+    this.extendTo(end)
+    cover(keep - 1)
+    return area
+  }
+
   trimBefore(sMin: number): void {
     const drop = Math.min(this.segs.length - 2, Math.floor(sMin / SEGMENT_M) - this.first)
     if (drop <= 0) return
@@ -115,34 +162,75 @@ export class CanyonPath {
 
   /** Closest point on the centre line: its s, and the signed offset (+ = right of travel). */
   nearest(x: number, z: number, sHint: number): { s: number; lateral: number } {
+    const hit = this.nearestWithin(x, z, sHint, Infinity)
+    return hit ? { s: hit.s, lateral: hit.lateral } : { s: this.startS, lateral: 0 }
+  }
+
+  /**
+   * The closest point on the centre line within maxDist, or null. Searches grid rings outward and
+   * stops once no unvisited ring can hold anything closer than the best so far.
+   */
+  nearestWithin(x: number, z: number, sHint: number, maxDist: number): { s: number; lateral: number; d2: number } | null {
     const cx = Math.floor(x / CELL_M)
     const cz = Math.floor(z / CELL_M)
+    const maxRing = Number.isFinite(maxDist) ? Math.ceil(maxDist / CELL_M) + 1 : MAX_RINGS
     let best: { s: number; lateral: number; d2: number } | null = null
-    // Grow the search ring until a hit is found, then one more ring to be sure nothing closer is just across a cell edge.
-    let foundAt = -1
-    for (let r = 0; r < 64; r++) {
+    for (let r = 0; r <= maxRing; r++) {
+      // Every cell in ring r is at least (r − 1) cells away from the point.
+      if (best && ((r - 1) * CELL_M) ** 2 > best.d2) break
       for (let ix = cx - r; ix <= cx + r; ix++) {
-        for (let iz = cz - r; iz <= cz + r; iz++) {
-          if (Math.max(Math.abs(ix - cx), Math.abs(iz - cz)) !== r) continue
-          const ids = this.grid.get(`${ix},${iz}`)
+        const edge = ix === cx - r || ix === cx + r
+        for (let iz = cz - r; iz <= cz + r; iz += edge ? 1 : 2 * r) {
+          const ids = this.grid.get(cellKey(ix, iz))
           if (!ids) continue
           for (const id of ids) {
-            const hit = this.project(id, x, z)
+            const hit = this.projectSegment(id, x, z)
             if (!hit) continue
-            const better = !best || hit.d2 < best.d2 - 1 || (Math.abs(hit.d2 - best.d2) <= 1 && Math.abs(hit.s - sHint) < Math.abs(best.s - sHint))
+            // The exact minimum, so a point's answer never depends on the call before; the hint only breaks exact ties.
+            const better = !best || hit.d2 < best.d2 || (hit.d2 === best.d2 && Math.abs(hit.s - sHint) < Math.abs(best.s - sHint))
             if (better) best = hit
           }
         }
       }
-      if (best && foundAt < 0) foundAt = r
-      if (foundAt >= 0 && r >= foundAt + 1) break
     }
-    if (!best) return { s: this.startS, lateral: 0 }
-    return { s: best.s, lateral: best.lateral }
+    return best && best.d2 <= maxDist * maxDist ? best : null
+  }
+
+  /** Ids of the live segments indexed in any grid cell overlapping the box (sorted, no repeats). */
+  segmentIdsNear(minX: number, minZ: number, maxX: number, maxZ: number): number[] {
+    const out = new Set<number>()
+    const x0 = Math.floor(minX / CELL_M)
+    const x1 = Math.floor(maxX / CELL_M)
+    const z0 = Math.floor(minZ / CELL_M)
+    const z1 = Math.floor(maxZ / CELL_M)
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) > this.grid.size) {
+      for (const ids of this.grid.values()) for (const id of ids) if (this.live(id)) out.add(id)
+    } else {
+      for (let ix = x0; ix <= x1; ix++) {
+        for (let iz = z0; iz <= z1; iz++) {
+          const ids = this.grid.get(cellKey(ix, iz))
+          if (ids) for (const id of ids) if (this.live(id)) out.add(id)
+        }
+      }
+    }
+    return [...out].sort((a, b) => a - b)
+  }
+
+  /** The two ends of segment id (id → id + 1), or null if it was trimmed. */
+  segmentEnds(id: number): { ax: number; az: number; bx: number; bz: number } | null {
+    if (!this.live(id)) return null
+    const a = this.segs[id - this.first]
+    const b = this.segs[id - this.first + 1]
+    return { ax: a.x, az: a.z, bx: b.x, bz: b.z }
+  }
+
+  private live(id: number): boolean {
+    const i = id - this.first
+    return i >= 0 && i + 1 < this.segs.length
   }
 
   /** Project (x, z) onto segment id → id+1. Null if that segment was trimmed. */
-  private project(id: number, x: number, z: number): { s: number; lateral: number; d2: number } | null {
+  projectSegment(id: number, x: number, z: number): { s: number; lateral: number; d2: number } | null {
     const i = id - this.first
     if (i < 0 || i + 1 >= this.segs.length) return null
     const a = this.segs[i]
@@ -171,7 +259,7 @@ export class CanyonPath {
     const z1 = Math.floor(Math.max(a.z, seg.z) / CELL_M)
     for (let ix = x0; ix <= x1; ix++) {
       for (let iz = z0; iz <= z1; iz++) {
-        const key = `${ix},${iz}`
+        const key = cellKey(ix, iz)
         const list = this.grid.get(key)
         if (list) list.push(id - 1)
         else this.grid.set(key, [id - 1])
@@ -185,7 +273,6 @@ export class CanyonPath {
     const t = this.arrival(s)
     const stage = STAGES[Math.min(prev.stage - 1 + (stageAtTime(t).n > prev.stage ? 1 : 0), 4)]
     const finished = this.finish !== null && s > this.finish
-    if (this.finish === null && t >= RUN_SECONDS) this.finish = s
 
     let heading = prev.heading
     let halfWidth: number

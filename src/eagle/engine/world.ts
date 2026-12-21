@@ -1,7 +1,8 @@
 import { rightFromYaw, v3 } from '../../shared/vec3'
 import type { Vec3 } from '../../shared/vec3'
 import { CanyonPath } from './path'
-import { Terrain } from './terrain'
+import type { Area } from './path'
+import { FAR_REACH_M, Terrain } from './terrain'
 import { Obstacles, pointInObb } from './obstacles'
 import type { Obb, PowerSpan, Tree, Waterfall } from './obstacles'
 import { segDist } from './collision'
@@ -9,7 +10,7 @@ import type { CollisionWorld } from './collision'
 import type { ScoreWorld } from './scoring'
 import { tilesNeeded } from './tiles'
 import type { TileKey } from './tiles'
-import { LOOKAHEAD_M, TRIM_BEHIND_M } from './constants'
+import { LOOKAHEAD_M, PATH_SETTLE_M, SEGMENT_M, TRIM_BEHIND_M } from './constants'
 
 export const UPDRAFT_MS = 2.5
 /** Faces further than this give no updraft. */
@@ -40,12 +41,26 @@ export class World implements CollisionWorld, ScoreWorld {
   private sNow = 0
   private faceCache: { x: number; y: number; z: number; d: number } | null = null
   private nestPos: Vec3 | null = null
+  private groundVer = 0
+  private changed: Area | null = null
 
   constructor(seed: number, arrival: (s: number) => number) {
     this.path = new CanyonPath(seed, arrival)
     this.terrain = new Terrain(seed, this.path)
     this.obstacles = new Obstacles(seed, this.path, this.terrain)
     this.update(0)
+  }
+
+  /**
+   * Bumped when ground already handed out changes, which happens once: when the finish is placed and
+   * the canyon past it is regrown. changedArea is where.
+   */
+  get groundVersion(): number {
+    return this.groundVer
+  }
+
+  get changedArea(): Area | null {
+    return this.changed
   }
 
   get waterLevel(): number {
@@ -64,13 +79,19 @@ export class World implements CollisionWorld, ScoreWorld {
 
   update(sNow: number): void {
     this.sNow = sNow
-    this.path.extendTo(sNow + LOOKAHEAD_M)
+    this.path.extendTo(sNow + LOOKAHEAD_M + PATH_SETTLE_M)
+    const regrown = this.path.placeFinishBy(sNow + LOOKAHEAD_M)
+    if (regrown) {
+      this.obstacles.dropPastFinish(this.path.finishS as number)
+      const reach = FAR_REACH_M + SEGMENT_M
+      this.changed = { minX: regrown.minX - reach, minZ: regrown.minZ - reach, maxX: regrown.maxX + reach, maxZ: regrown.maxZ + reach }
+      this.groundVer++
+      this.faceCache = null
+    }
     this.obstacles.generate(sNow, sNow + LOOKAHEAD_M)
     const behind = sNow - TRIM_BEHIND_M
-    if (behind > 0) {
-      this.path.trimBefore(behind)
-      this.obstacles.trimBefore(behind)
-    }
+    if (behind > 0) this.obstacles.trimBefore(behind)
+    if (behind - PATH_SETTLE_M > 0) this.path.trimBefore(behind - PATH_SETTLE_M)
   }
 
   heightAt(x: number, z: number): number {

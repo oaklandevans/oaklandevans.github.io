@@ -37,13 +37,11 @@ describe('Eagle Canyon assets', () => {
     }
   })
 
-  it('include all 24 textures: colour at 1k and 2k, normal and ARM at 1k, for 6 materials', () => {
-    const expected = ['rock', 'grass', 'forestfloor', 'scree', 'snow', 'bark'].flatMap((m) => [
-      `${m}_color_1k.ktx2`,
-      `${m}_color_2k.ktx2`,
-      `${m}_normal_1k.ktx2`,
-      `${m}_arm_1k.ktx2`
-    ])
+  it('include all 18 textures: colour at 1k and 2k for 6 materials, normal and ARM at 1k for rock, grass and bark', () => {
+    const expected = [
+      ...['rock', 'grass', 'forestfloor', 'scree', 'snow', 'bark'].flatMap((m) => [`${m}_color_1k.ktx2`, `${m}_color_2k.ktx2`]),
+      ...['rock', 'grass', 'bark'].flatMap((m) => [`${m}_normal_1k.ktx2`, `${m}_arm_1k.ktx2`])
+    ]
     expect(expected.filter((name) => !existsSync(join(PUBLIC, 'textures', name)))).toEqual([])
     expect(readdirSync(join(PUBLIC, 'textures')).filter((f) => f.endsWith('.ktx2')).sort()).toEqual([...expected].sort())
   })

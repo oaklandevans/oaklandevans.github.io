@@ -69,6 +69,9 @@ type HazardKind = 'span' | 'waterfall' | 'arch'
 const BLOCK_M = 100
 const TREE_GRID_M = 8
 const TREE_CELL_M = 32
+/** Nothing grows within this of the finish line, and no hazard stands within the second. */
+const TREE_FINISH_GAP_M = 50
+const HAZARD_FINISH_GAP_M = 200
 const DEG = Math.PI / 180
 
 export function pointInObb(p: Vec3, b: Obb): boolean {
@@ -123,10 +126,17 @@ export class Obstacles {
   }
 
   trimBefore(s: number): void {
-    const keep = <T extends { s: number }>(list: T[]): T[] => list.filter((o) => o.s >= s)
+    this.drop((o) => o.s < s, (o) => o.s < s)
+  }
+
+  /** Drop what lies too close past a finish placed after it was generated, as if it had been known. */
+  dropPastFinish(finish: number): void {
+    this.drop((t) => t.s > finish - TREE_FINISH_GAP_M, (o) => o.s > finish - HAZARD_FINISH_GAP_M)
+  }
+
+  private drop(tree: (t: Tree) => boolean, hazard: (o: { s: number }) => boolean): void {
     const before = this.trees.length + this.spans.length + this.falls.length + this.rocks.length
-    const dropped = this.trees.filter((t) => t.s < s)
-    for (const t of dropped) {
+    for (const t of this.trees.filter(tree)) {
       const key = this.cellKey(t.x, t.z)
       const list = this.treeGrid.get(key)
       if (!list) continue
@@ -134,10 +144,10 @@ export class Obstacles {
       if (left.length) this.treeGrid.set(key, left)
       else this.treeGrid.delete(key)
     }
-    this.trees = keep(this.trees)
-    this.spans = keep(this.spans)
-    this.falls = keep(this.falls)
-    this.rocks = keep(this.rocks)
+    this.trees = this.trees.filter((t) => !tree(t))
+    this.spans = this.spans.filter((o) => !hazard(o))
+    this.falls = this.falls.filter((o) => !hazard(o))
+    this.rocks = this.rocks.filter((o) => !hazard(o))
     if (this.trees.length + this.spans.length + this.falls.length + this.rocks.length !== before) this.ver++
   }
 
@@ -224,7 +234,7 @@ export class Obstacles {
         const rRoll = rng()
         const vRoll = rng()
         if (!keep || s < a || s >= b || s < this.path.startS || s > this.path.endS) continue
-        if (finish !== null && s > finish - 50) continue
+        if (finish !== null && s > finish - TREE_FINISH_GAP_M) continue
         const smp = this.path.sample(s)
         if (Math.abs(lat) < 0.12 * smp.halfWidth + 2 || Math.abs(lat) > smp.halfWidth) continue
         const r = rightFromYaw(smp.heading)
@@ -272,7 +282,7 @@ export class Obstacles {
     if (this.nextHazardS === null) this.nextHazardS = s + this.interval(def, rate) * 0.5
     if (s < this.nextHazardS) return
     const finish = this.path.finishS
-    if (finish !== null && s > finish - 200) return
+    if (finish !== null && s > finish - HAZARD_FINISH_GAP_M) return
     if (s - this.lastHazardS < def.minHazardSpacingM) return
     if (def.n <= 3 && this.sharpBendBefore(s)) return
 

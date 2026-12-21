@@ -1,7 +1,7 @@
 # Eagle Canyon asset credits
 
 Every file under `public/eagle/` is listed here: path — source — author — licence.
-Textures are Poly Haven's 2K JPG maps, resized for the 1k files and compressed to KTX2 (Basis Universal) by `scripts/eagle-textures.sh`. Colour ships at 1k and 2k; normal and AO/roughness maps at 1k.
+Textures are Poly Haven's 2K JPG maps, resized for the 1k files and compressed to KTX2 (Basis Universal) by `scripts/eagle-textures.sh`. Colour ships at 1k and 2k; normal and AO/roughness maps at 1k, for rock, grass and bark only.
 CC0 needs no attribution; the authors are credited anyway, and on the About page.
 
 ## Textures (CC0 1.0)
@@ -24,22 +24,16 @@ CC0 needs no attribution; the authors are credited anyway, and on the About page
 
 - textures/forestfloor_color_1k.ktx2 — Forest Ground 01 colour, https://polyhaven.com/a/forrest_ground_01 — Rob Tuytel — CC0 1.0
 - textures/forestfloor_color_2k.ktx2 — Forest Ground 01 colour, https://polyhaven.com/a/forrest_ground_01 — Rob Tuytel — CC0 1.0
-- textures/forestfloor_normal_1k.ktx2 — Forest Ground 01 normal (OpenGL), https://polyhaven.com/a/forrest_ground_01 — Rob Tuytel — CC0 1.0
-- textures/forestfloor_arm_1k.ktx2 — Forest Ground 01 AO / roughness / metal, https://polyhaven.com/a/forrest_ground_01 — Rob Tuytel — CC0 1.0
 
 ### Aerial Rocks 02 — https://polyhaven.com/a/aerial_rocks_02
 
 - textures/scree_color_1k.ktx2 — Aerial Rocks 02 colour, https://polyhaven.com/a/aerial_rocks_02 — Rob Tuytel — CC0 1.0
 - textures/scree_color_2k.ktx2 — Aerial Rocks 02 colour, https://polyhaven.com/a/aerial_rocks_02 — Rob Tuytel — CC0 1.0
-- textures/scree_normal_1k.ktx2 — Aerial Rocks 02 normal (OpenGL), https://polyhaven.com/a/aerial_rocks_02 — Rob Tuytel — CC0 1.0
-- textures/scree_arm_1k.ktx2 — Aerial Rocks 02 AO / roughness / metal, https://polyhaven.com/a/aerial_rocks_02 — Rob Tuytel — CC0 1.0
 
 ### Snow 02 — https://polyhaven.com/a/snow_02
 
 - textures/snow_color_1k.ktx2 — Snow 02 colour, https://polyhaven.com/a/snow_02 — Rob Tuytel — CC0 1.0
 - textures/snow_color_2k.ktx2 — Snow 02 colour, https://polyhaven.com/a/snow_02 — Rob Tuytel — CC0 1.0
-- textures/snow_normal_1k.ktx2 — Snow 02 normal (OpenGL), https://polyhaven.com/a/snow_02 — Rob Tuytel — CC0 1.0
-- textures/snow_arm_1k.ktx2 — Snow 02 AO / roughness / metal, https://polyhaven.com/a/snow_02 — Rob Tuytel — CC0 1.0
 
 ### Pine Bark — https://polyhaven.com/a/pine_bark
 

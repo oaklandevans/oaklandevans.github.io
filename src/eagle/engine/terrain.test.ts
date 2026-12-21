@@ -10,6 +10,7 @@ const arrival = (s: number): number => s / 20
 function world(seed = 1, to = 6000): { path: CanyonPath; terrain: Terrain } {
   const path = new CanyonPath(seed, arrival)
   path.extendTo(to)
+  path.placeFinishBy(to)
   return { path, terrain: new Terrain(seed, path) }
 }
 
@@ -126,6 +127,46 @@ describe('Terrain', () => {
       if (terrain.slopeAt(p.x, p.z, s) > 0.6) steep++
     }
     expect(steep).toBeGreaterThan(20)
+  })
+
+  it('makes the far mountains independent of the canyon', () => {
+    // Same terrain seed, different canyons: points far from both get the same height.
+    const a = new CanyonPath(1, arrival)
+    const b = new CanyonPath(2, arrival)
+    a.extendTo(3000)
+    b.extendTo(3000)
+    const ta = new Terrain(5, a)
+    const tb = new Terrain(5, b)
+    for (const [x, z] of [[5000, 300], [-4200, -900], [3000, 4000]]) {
+      expect(a.nearestWithin(x, z, 0, 800)).toBeNull()
+      expect(b.nearestWithin(x, z, 0, 800)).toBeNull()
+      expect(ta.heightAt(x, z)).toBe(tb.heightAt(x, z))
+    }
+  })
+
+  it('samples a whole grid exactly as heightAt does', () => {
+    const { path, terrain } = world(3, 3000)
+    for (const s of [400, 1500, 2600]) {
+      const p = path.sample(s)
+      for (const off of [0, 300, -700]) {
+        const x0 = p.x + off
+        const z0 = p.z - off / 2
+        const grid = terrain.heightGrid(x0, z0, 8, 33)
+        expect(grid).toHaveLength(33 * 33)
+        for (let j = 0; j < 33; j += 4) {
+          for (let i = 0; i < 33; i += 4) expect(grid[j * 33 + i]).toBeCloseTo(terrain.heightAt(x0 + i * 8, z0 + j * 8), 3)
+        }
+      }
+    }
+  })
+
+  it('samples a band of rows the same as the whole grid', () => {
+    const { path, terrain } = world(3, 3000)
+    const p = path.sample(1200)
+    const whole = terrain.heightGrid(p.x, p.z, 4, 20)
+    const band = terrain.heightGrid(p.x, p.z + 5 * 4, 4, 20, 6)
+    expect(band).toHaveLength(20 * 6)
+    expect([...band]).toEqual([...whole.slice(5 * 20, 11 * 20)])
   })
 
   it('floods the lake past the finish', () => {

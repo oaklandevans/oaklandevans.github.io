@@ -16,7 +16,9 @@
 #   {material}_color_1k.ktx2, {material}_color_2k.ktx2  sRGB colour
 #   {material}_normal_1k.ktx2                            OpenGL normal; X in RGB, Y in alpha
 #   {material}_arm_1k.ktx2                               R = ambient occlusion, G = roughness, B = metal
-# Normal and ARM maps ship at 1k only: at 2K they would push the download past its 13.5 MiB budget.
+# Normal and ARM maps ship at 1k only (2K would push the download past its 13.5 MiB budget), and only
+# for rock, grass and bark: the terrain shader can sample 16 textures in all, so forest floor, scree
+# and snow borrow grass's and rock's surface maps.
 #
 # Needs basisu (brew install basis_universal; tested with 2.50) and macOS sips.
 set -euo pipefail
@@ -28,6 +30,7 @@ fi
 SRC=$1
 OUT="$(cd "$(dirname "$0")/.." && pwd)/public/eagle/textures"
 MATERIALS=(rock grass forestfloor scree snow bark)
+SURFACE_MAPS=(rock grass bark)
 QUALITY_COLOR=${QUALITY_COLOR:-70}
 QUALITY_NORMAL=${QUALITY_NORMAL:-70}
 QUALITY_ARM=${QUALITY_ARM:-50}
@@ -56,8 +59,10 @@ for m in "${MATERIALS[@]}"; do
   done
   encode "$SRC/${m}_color.jpg" "$OUT/${m}_color_2k.ktx2" -quality "$QUALITY_COLOR" -srgb
   encode "$TMP/${m}_color_1k.jpg" "$OUT/${m}_color_1k.ktx2" -quality "$QUALITY_COLOR" -srgb
-  encode "$TMP/${m}_normal_1k.jpg" "$OUT/${m}_normal_1k.ktx2" -quality "$QUALITY_NORMAL" -normal_map -separate_rg_to_color_alpha -mip_renorm
-  encode "$TMP/${m}_arm_1k.jpg" "$OUT/${m}_arm_1k.ktx2" -quality "$QUALITY_ARM" -linear
+  if [[ " ${SURFACE_MAPS[*]} " == *" $m "* ]]; then
+    encode "$TMP/${m}_normal_1k.jpg" "$OUT/${m}_normal_1k.ktx2" -quality "$QUALITY_NORMAL" -normal_map -separate_rg_to_color_alpha -mip_renorm
+    encode "$TMP/${m}_arm_1k.jpg" "$OUT/${m}_arm_1k.ktx2" -quality "$QUALITY_ARM" -linear
+  fi
 done
 
 du -sh "$OUT"

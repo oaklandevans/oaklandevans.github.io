@@ -10,6 +10,11 @@ export const STAGE_SECONDS = 60
 export const SEGMENT_M = 10
 export const LOOKAHEAD_M = 1200
 export const TRIM_BEHIND_M = 300
+/**
+ * The path runs this much further, ahead and behind, than the ground that is drawn and the
+ * obstacles: ground within reach of the path's ends would change as the path grows or is trimmed.
+ */
+export const PATH_SETTLE_M = 2500
 
 // Speeds (m/s). Cruise rises by stage: 61 → 79 km/h. Dives reach about 200 km/h.
 export const CRUISE_MS = [17, 18, 19.5, 21, 22] as const

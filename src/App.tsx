@@ -7,6 +7,7 @@ const KeyType = lazy(() => import('./pages/KeyType'))
 const MarioOnline = lazy(() => import('./pages/MarioOnline'))
 const Asteroids = lazy(() => import('./pages/Asteroids'))
 const SkyCorp = lazy(() => import('./pages/SkyCorp'))
+const EagleCanyon = lazy(() => import('./pages/EagleCanyon'))
 const About = lazy(() => import('./pages/About'))
 
 function App(): ReactElement {
@@ -18,6 +19,7 @@ function App(): ReactElement {
         <Route path="/mario-online" element={<MarioOnline />} />
         <Route path="/asteroids" element={<Asteroids />} />
         <Route path="/sky-corp" element={<SkyCorp />} />
+        <Route path="/eagle-canyon" element={<EagleCanyon />} />
         <Route path="/about" element={<About />} />
       </Routes>
     </Suspense>
