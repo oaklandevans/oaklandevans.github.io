@@ -363,6 +363,8 @@ export function createCodeEagle(): EagleModel {
   wings.add(right.root, left.root)
   root.add(wings)
 
+  let firstPerson = false
+
   const poseWing = (w: WingRig, p: EaglePose): void => {
     const fold = p.wingFold
     const land = p.landing
@@ -418,8 +420,11 @@ export function createCodeEagle(): EagleModel {
       }
       tail.rotation.set(0.5 * p.landing + 0.05, 0, -0.35 * p.bank)
       hips.rotation.x = lerp(-1.5, 0.35, ease(p.landing))
+      // In flight the feet are tucked into the belly feathers; they come out to land.
+      hips.visible = !firstPerson && p.landing > 0.02
     },
     setFirstPerson(on: boolean): void {
+      firstPerson = on
       bodyMesh.visible = hornMesh.visible = !on
       hips.visible = tail.visible = !on
       fpBeak.visible = on

@@ -16,6 +16,7 @@ import { SkyLight } from './sky'
 import { CloudDeck } from './clouds'
 import { disposeTextures, loadTerrainTextures } from './assets'
 import type { TerrainTextures } from './assets'
+import { TreeLayer } from './trees'
 import { createCodeEagle } from './eagleModel'
 import type { EagleModel } from './eagleModel'
 import { FLAP_STROKE_S, poseFromState } from './eaglePose'
@@ -192,6 +193,8 @@ export class EagleScene {
   private readonly terrainMaterial: MeshStandardNodeMaterial
   private textures: TerrainTextures
   private readonly eagle: EagleModel
+  private readonly trees: TreeLayer
+  private world: World
   private preview: PosePreview | null = null
   private inspectView: InspectView | null = null
   private settings: Settings
@@ -231,6 +234,8 @@ export class EagleScene {
     this.clouds = new CloudDeck(this.scene)
     this.terrainMaterial = createTerrainMaterial(textures)
     this.tiles = new TerrainTiles(this.scene, this.terrainMaterial, run.world)
+    this.world = run.world
+    this.trees = new TreeLayer(this.scene, renderer, textures)
 
     this.eagle = createCodeEagle()
     this.eagle.object.rotation.order = 'YXZ'
@@ -254,6 +259,7 @@ export class EagleScene {
     const t1 = performance.now()
     // Compile the shaders before the first frame is shown.
     scene.place(st, 0)
+    scene.trees.update(scene.world, st.s, scene.camera.position, scene.quality, 0)
     await renderer.compileAsync(scene.scene, scene.camera)
     console.info(`TIMING tiles ${Math.round(t1 - t0)} ms, compile ${Math.round(performance.now() - t1)} ms`)
     opts.onProgress(1)
@@ -266,6 +272,7 @@ export class EagleScene {
       const hi = await loadTerrainTextures(this.renderer, '2k', () => undefined, this.textures)
       if (this.disposed) return disposeTextures(hi, this.textures)
       setTerrainTextures(this.terrainMaterial, hi)
+      this.trees.setTextures(hi)
       const old = this.textures
       this.textures = hi
       for (const m of Object.keys(old) as (keyof TerrainTextures)[]) if (old[m].color !== hi[m].color) old[m].color.dispose()
@@ -277,6 +284,7 @@ export class EagleScene {
   setRun(run: EagleRun): void {
     this.chasePose = null
     this.tiles.setWorld(run.world)
+    this.world = run.world
     const st = run.getState()
     this.tiles.update(st.s, st.eagle.pos.x, st.eagle.pos.z, 0, Infinity)
   }
@@ -366,6 +374,7 @@ export class EagleScene {
     this.clock += dt
     this.place(state, dt)
     this.tiles.update(state.s, this.camera.position.x, this.camera.position.z, dt, TILE_BUDGET_MS)
+    this.trees.update(this.world, state.s, this.camera.position, this.quality, dt)
     this.renderer.render(this.scene, this.camera)
     const ms = performance.now() - t0
     this.frameMs += (ms - this.frameMs) * 0.05
@@ -380,10 +389,15 @@ export class EagleScene {
     this.terrainMaterial.dispose()
     disposeTextures(this.textures)
     this.eagle.dispose()
+    this.trees.dispose()
     this.renderer.dispose()
   }
 
   /** For the dev console. */
+  get treeCount(): { near: number; far: number } {
+    return this.trees.counts
+  }
+
   get tileCount(): number {
     return this.tiles.count
   }
