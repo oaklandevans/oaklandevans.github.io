@@ -3,6 +3,7 @@ import { EagleRun } from '../eagle/engine/run'
 import { EagleScene } from '../eagle/render/EagleScene'
 import type { PosePreview } from '../eagle/render/EagleScene'
 import { canRender } from '../eagle/render/createRenderer'
+import { EagleSound } from '../eagle/render/sound'
 import { keyForCode, keyboardFlight } from '../eagle/input/keymap'
 import type { EagleKey } from '../eagle/input/keymap'
 import { loadSettings } from '../eagle/storage'
@@ -33,9 +34,21 @@ export default function EagleCanyon(): ReactElement {
     const settings = loadSettings()
     let run = new EagleRun({ seed: newSeed() })
     const held = new Set<EagleKey>()
+    const sound = new EagleSound()
+    sound.muted = settings.muted
+    let heardYet = false
+    // Browsers only allow audio after a key press or tap; the first one also brings the start cry.
+    const unlockSound = (): void => {
+      sound.unlock()
+      if (!heardYet) {
+        heardYet = true
+        sound.cry()
+      }
+    }
     let frozen = false
 
     const onKey = (down: boolean) => (ev: KeyboardEvent): void => {
+      if (down) unlockSound()
       const k = keyForCode(ev.code)
       if (!k) return
       ev.preventDefault()
@@ -48,6 +61,7 @@ export default function EagleCanyon(): ReactElement {
     window.addEventListener('keydown', keyDown)
     window.addEventListener('keyup', keyUp)
     window.addEventListener('blur', blur)
+    window.addEventListener('pointerdown', unlockSound)
 
     const resize = (): void => scene?.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1)
     window.addEventListener('resize', resize)
@@ -78,9 +92,12 @@ export default function EagleCanyon(): ReactElement {
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
       if (!scene) return
-      for (const ev of frozen ? [] : run.step(keyboardFlight(held, settings.invertY), dt)) {
+      const events = frozen ? [] : run.step(keyboardFlight(held, settings.invertY), dt)
+      for (const ev of events) {
         if (ev.type === 'crash') console.info(`Eagle Canyon: crashed into ${ev.what} at ${run.getState().t.toFixed(1)} s`)
       }
+      sound.play(events)
+      sound.update(run.getState(), run.world)
       scene.render(run.getState(), dt)
     }
 
@@ -108,6 +125,8 @@ export default function EagleCanyon(): ReactElement {
       window.removeEventListener('keydown', keyDown)
       window.removeEventListener('keyup', keyUp)
       window.removeEventListener('blur', blur)
+      window.removeEventListener('pointerdown', unlockSound)
+      sound.dispose()
       window.removeEventListener('resize', resize)
       scene?.dispose()
     }
