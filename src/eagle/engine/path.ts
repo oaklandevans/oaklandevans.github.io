@@ -21,6 +21,8 @@ export const WIDTH_TRANSITION_M = 600
 /** Straight run after the finish while the canyon opens into the lake. */
 export const LAKE_RUN_M = 600
 export const LAKE_HALF_WIDTH = 400
+/** Length of the straight stretches kept for power lines. */
+export const STRAIGHT_RUN_M = 300
 
 const CELL_M = 100
 const DEG = Math.PI / 180
@@ -51,6 +53,8 @@ export class CanyonPath {
   private widthTarget01 = 0.5
   private width01 = 0.5
   private finish: number | null = null
+  private sinceStraight = 0
+  private straightLeft = 0
 
   constructor(
     seed: number,
@@ -193,8 +197,20 @@ export class CanyonPath {
     } else {
       // Turn: ease toward a target rate that changes every 80–250 m; sometimes the target is straight.
       const maxRate = (stage.maxTurnDegPer100m * DEG) / 100
+      // Power lines need a straight approach, so stages with them get a straight stretch regularly.
+      if (stage.spansPerKm > 0) {
+        this.sinceStraight += SEGMENT_M
+        if (this.straightLeft <= 0 && this.sinceStraight >= (0.6 * 1000) / stage.spansPerKm) {
+          this.straightLeft = STRAIGHT_RUN_M
+          this.sinceStraight = 0
+        }
+      }
       this.untilNewTarget -= SEGMENT_M
-      if (this.untilNewTarget <= 0) {
+      if (this.straightLeft > 0) {
+        this.straightLeft -= SEGMENT_M
+        this.turnTarget = 0
+        this.untilNewTarget = Math.max(this.untilNewTarget, SEGMENT_M)
+      } else if (this.untilNewTarget <= 0) {
         this.untilNewTarget = 80 + this.rng() * 170
         this.turnTarget = this.rng() < 0.25 ? 0 : (this.rng() * 2 - 1) * maxRate
       }
