@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, ReactElement } from 'react'
 import { EagleRun } from '../eagle/engine/run'
 import { EagleScene } from '../eagle/render/EagleScene'
+import type { PosePreview } from '../eagle/render/EagleScene'
 import { canRender } from '../eagle/render/createRenderer'
 import { keyForCode, keyboardFlight } from '../eagle/input/keymap'
 import type { EagleKey } from '../eagle/input/keymap'
@@ -32,6 +33,7 @@ export default function EagleCanyon(): ReactElement {
     const settings = loadSettings()
     let run = new EagleRun({ seed: newSeed() })
     const held = new Set<EagleKey>()
+    let frozen = false
 
     const onKey = (down: boolean) => (ev: KeyboardEvent): void => {
       const k = keyForCode(ev.code)
@@ -56,7 +58,18 @@ export default function EagleCanyon(): ReactElement {
       expose()
     }
     const expose = (): void => {
-      if (import.meta.env.DEV) (window as unknown as { eagleCanyon: unknown }).eagleCanyon = { run, scene, startRun }
+      if (import.meta.env.DEV) {
+        ;(window as unknown as { eagleCanyon: unknown }).eagleCanyon = {
+          run,
+          scene,
+          startRun,
+          posePreview: (p: PosePreview | null) => scene?.posePreview(p),
+          /** Stop the run's clock, to hold still for screenshots. */
+          freeze: (on: boolean) => {
+            frozen = on
+          }
+        }
+      }
     }
 
     let last = performance.now()
@@ -65,7 +78,7 @@ export default function EagleCanyon(): ReactElement {
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
       if (!scene) return
-      for (const ev of run.step(keyboardFlight(held, settings.invertY), dt)) {
+      for (const ev of frozen ? [] : run.step(keyboardFlight(held, settings.invertY), dt)) {
         if (ev.type === 'crash') console.info(`Eagle Canyon: crashed into ${ev.what} at ${run.getState().t.toFixed(1)} s`)
       }
       scene.render(run.getState(), dt)

@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, ConeGeometry, Mesh, MeshStandardNodeMaterial, PCFSoftShadowMap, PerspectiveCamera, Scene } from 'three/webgpu'
+import { ACESFilmicToneMapping, Mesh, MeshStandardNodeMaterial, PCFSoftShadowMap, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu'
 import type { BufferGeometry, WebGPURenderer } from 'three/webgpu'
 import type { EagleRun, RunState } from '../engine/run'
 import type { World } from '../engine/world'
@@ -16,6 +16,10 @@ import { SkyLight } from './sky'
 import { CloudDeck } from './clouds'
 import { disposeTextures, loadTerrainTextures } from './assets'
 import type { TerrainTextures } from './assets'
+import { createCodeEagle } from './eagleModel'
+import type { EagleModel } from './eagleModel'
+import { FLAP_STROKE_S, poseFromState } from './eaglePose'
+import type { EaglePose } from './eaglePose'
 import { createTerrainMaterial, segmentsForDistance, setTerrainTextures, tileGeometrySteps } from './terrainMesh'
 import type { TileSegments } from './terrainMesh'
 
@@ -24,6 +28,31 @@ const FAR = 6000
 /** Main-thread time per frame for building terrain tiles. */
 const TILE_BUDGET_MS = 4
 const TILE_CHECK_S = 0.25
+
+/** Fixed poses for checking the model by eye (development only). */
+export type PosePreview = 'glide' | 'flap' | 'tuck' | 'landing'
+
+function previewPose(p: PosePreview, base: EaglePose, clock: number): EaglePose {
+  switch (p) {
+    case 'glide':
+      return { ...base, flapPhase: null, wingFold: 0, landing: 0 }
+    case 'flap':
+      return { ...base, flapPhase: (clock % (FLAP_STROKE_S * 2)) / (FLAP_STROKE_S * 2) < 0.5 ? (clock % (FLAP_STROKE_S * 2)) / FLAP_STROKE_S : null, wingFold: 0, landing: 0 }
+    case 'tuck':
+      return { ...base, flapPhase: null, wingFold: 1, landing: 0 }
+    case 'landing':
+      return { ...base, flapPhase: null, wingFold: 0, landing: 0.8 }
+  }
+}
+
+/** A camera orbiting the eagle in its own frame, for looking at the model (development only). */
+export interface InspectView {
+  yaw: number
+  pitch: number
+  dist: number
+  /** Hold a flap stroke at this phase instead of animating it. */
+  flapPhase?: number
+}
 
 interface Tile {
   mesh: Mesh
@@ -151,7 +180,7 @@ class TerrainTiles {
   }
 }
 
-/** Everything drawn: terrain, sky, sun, clouds and (for now) a stand-in eagle. */
+/** Everything drawn: terrain, sky, sun, clouds and the eagle. */
 export class EagleScene {
   readonly backend: Backend
   private readonly renderer: WebGPURenderer
@@ -162,7 +191,9 @@ export class EagleScene {
   private readonly tiles: TerrainTiles
   private readonly terrainMaterial: MeshStandardNodeMaterial
   private textures: TerrainTextures
-  private readonly eagle: Mesh
+  private readonly eagle: EagleModel
+  private preview: PosePreview | null = null
+  private inspectView: InspectView | null = null
   private settings: Settings
   private view: 'eye' | 'chase'
   private chasePose: CamPose | null = null
@@ -201,12 +232,10 @@ export class EagleScene {
     this.terrainMaterial = createTerrainMaterial(textures)
     this.tiles = new TerrainTiles(this.scene, this.terrainMaterial, run.world)
 
-    const cone = new ConeGeometry(0.35, 1.4, 12)
-    cone.rotateX(-Math.PI / 2) // point along −z, the eagle's forward
-    this.eagle = new Mesh(cone, new MeshStandardNodeMaterial({ color: 0x5a3b22, roughness: 0.8 }))
-    this.eagle.castShadow = true
-    this.eagle.rotation.order = 'YXZ'
-    this.scene.add(this.eagle)
+    this.eagle = createCodeEagle()
+    this.eagle.object.rotation.order = 'YXZ'
+    this.eagle.setFirstPerson(this.view === 'eye')
+    this.scene.add(this.eagle.object)
   }
 
   static async create(
@@ -264,6 +293,18 @@ export class EagleScene {
   setView(v: 'eye' | 'chase'): void {
     this.view = v
     this.chasePose = null
+    this.eagle.setFirstPerson(v === 'eye' && !this.inspectView)
+  }
+
+  /** Development: hold the eagle in one pose (null to follow the run). */
+  posePreview(p: PosePreview | null): void {
+    this.preview = p
+  }
+
+  /** Development: orbit a camera around the eagle to look at the model (null to stop). */
+  inspect(v: InspectView | null): void {
+    this.inspectView = v
+    this.eagle.setFirstPerson(this.view === 'eye' && !v)
   }
 
   setSettings(s: Settings): void {
@@ -292,14 +333,32 @@ export class EagleScene {
       this.sky.updateFrustums()
     }
 
-    this.eagle.visible = this.view === 'chase'
-    this.eagle.position.set(e.pos.x, e.pos.y, e.pos.z)
-    this.eagle.rotation.set(e.pitch, e.heading, -e.bank)
+    const bird = this.eagle.object
+    bird.position.set(e.pos.x, e.pos.y, e.pos.z)
+    bird.rotation.set(e.pitch, e.heading, -e.bank)
+    let ep = poseFromState(e, st.phase, st.landing, this.clock)
+    if (this.preview) ep = previewPose(this.preview, ep, this.clock)
+    if (this.inspectView?.flapPhase !== undefined) ep = { ...ep, flapPhase: this.inspectView.flapPhase }
+    this.eagle.update(ep)
+    if (this.inspectView) this.placeInspectCamera(this.inspectView)
 
     const cam = { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z }
     this.clouds.update(ceilingAt(st.t).hard, cam, st.t)
     this.sky.fogBoost = this.clouds.fogBoost
     this.sky.update(st.t, cam)
+  }
+
+  private placeInspectCamera(v: InspectView): void {
+    const bird = this.eagle.object
+    bird.updateMatrixWorld()
+    const local = new Vector3(Math.sin(v.yaw) * Math.cos(v.pitch), Math.sin(v.pitch), Math.cos(v.yaw) * Math.cos(v.pitch)).multiplyScalar(v.dist)
+    const world = local.applyMatrix4(bird.matrixWorld)
+    this.camera.position.copy(world)
+    this.camera.up.set(0, 1, 0)
+    this.camera.lookAt(bird.position)
+    this.camera.fov = 40
+    this.lastFov = 0
+    this.camera.updateProjectionMatrix()
   }
 
   render(state: Readonly<RunState>, dt: number): void {
@@ -320,8 +379,7 @@ export class EagleScene {
     this.clouds.dispose()
     this.terrainMaterial.dispose()
     disposeTextures(this.textures)
-    this.eagle.geometry.dispose()
-    ;(this.eagle.material as MeshStandardNodeMaterial).dispose()
+    this.eagle.dispose()
     this.renderer.dispose()
   }
 
