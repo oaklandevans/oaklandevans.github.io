@@ -35,6 +35,12 @@ export default function Home(): React.ReactElement {
               <p>3D police gunship campaign across five colony districts — 30 missions, escorts, bombing runs, a boss carrier, keyboard or Bluetooth controller</p>
             </div>
           </Link>
+          <Link to="/eagle-canyon" className="project-card">
+            <div className="card-content">
+              <h2>Eagle Canyon</h2>
+              <p>Fly a golden eagle through mountain canyons, forests, waterfalls and power lines. A 5-minute run that gets harder every minute; keyboard, controller or touch.</p>
+            </div>
+          </Link>
           <Link to="/about" className="project-card">
             <div className="card-content">
               <h2>About</h2>

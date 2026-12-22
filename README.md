@@ -79,11 +79,58 @@ Training missions TR-1 to TR-5 cover flying, gunnery, lock-on, convoy escort and
 - Progress is stored in `localStorage` under `skyCorp.progress.v1`. Delete that key to start over with only SC-01 unlocked.
 - In development builds (`npm run dev`), the engine is exposed as `window.skyCorp`. For example, `skyCorp.startMission('campaign', 29)` jumps straight to the final mission, and `skyCorp.startMission('training', 0)` starts the first training mission.
 
+## 🦅 Eagle Canyon
+
+Fly a golden eagle down a mountain canyon in a 5-minute run. The canyon gets narrower, faster and busier every minute: cliffs, pine forests, waterfalls, rock arches and power lines strung across the gorge. Reach the finish line, then glide down to the nest. Built with the Three.js WebGPU renderer, with an automatic WebGL 2 fallback.
+
+▶️ **Play:** [oaklandevans.com/eagle-canyon](https://oaklandevans.com/eagle-canyon)
+
+### Features
+- **A 5-Minute Run**: Five one-minute stages, each faster and tighter than the last. Every run uses a new random canyon. A finish line at 5:00 is followed by a landing at the nest.
+- **Scoring**: 1 point per metre flown. Close calls earn 50–250 points: skimming treetops, threading under power cables, flying through waterfall spray, and hugging cliff faces. Finishing earns 2,000. Your best score is saved in the browser.
+- **Bird Flight**: Glide at 60–80 km/h, flap to climb (each flap uses stamina, which refills while you glide), and tuck into a dive at up to about 200 km/h.
+- **Realistic Look**:
+  - Photo-scanned rock, grass, forest floor and snow textures.
+  - Thousands of wind-swayed pines, with distant ones drawn as baked impostors.
+  - A river, waterfalls with spray and mist, and a sky and clouds lit by a sun that sinks toward evening as the run goes on.
+  - A code-built golden eagle with a jointed wing rig.
+  - Ambient occlusion, bloom, motion blur and anti-aliasing that scale with the quality setting.
+- **Two Views**: Eagle's eye (first person) or a chase camera.
+- **Quality Settings**: Auto (adjusts to your device as you fly), Low, Medium, High and Ultra.
+- **Synthesized Sound**: Wind that rises with speed, the river below, wing beats and a cry at the finish, all made with the Web Audio API.
+
+### Controls
+| Action | Keyboard | Controller |
+| --- | --- | --- |
+| Bank left / right | `A` `D` or `←` `→` | Left stick (x) |
+| Climb / descend | `W` `S` or `↑` `↓` | Left stick (y) |
+| Flap | `Space` | A or RT |
+| Dive (tuck) | `Shift` | B or LT |
+| Change view | `V` | Y |
+| Pause | `P` / `Esc` | Start |
+| Mute | `M` | — |
+| Menus | Arrows, `Enter`, `Esc` | D-pad or stick, A, B |
+
+Up and down can be inverted in Settings.
+
+### Phones and tablets
+On a touch screen the left half of the screen is a floating steering stick that appears wherever your thumb lands. **FLAP** and **DIVE** buttons sit at the bottom right, and a round toolbar at the top left pauses, mutes and changes the view. Pressing Play goes full screen. Hold the phone sideways: turning it upright pauses the run and asks you to rotate. Auto quality picks lighter effects on phones.
+
+### Developer notes
+- The best score is stored in `localStorage` under `eagleCanyon.best.v1`, and settings under `eagleCanyon.settings.v1`.
+- In development builds (`npm run dev`), the game is exposed as `window.eagleCanyon`:
+  - `eagleCanyon.startRun(seed, startTime)` starts a run. For example, `eagleCanyon.startRun(1, 285)` starts 15 seconds before the finish line.
+  - `eagleCanyon.scene.stats()` reports frame time, quality level and active effects.
+  - `eagleCanyon.freeze(true)` stops the clock, and `eagleCanyon.posePreview('flap')` holds the eagle in a pose.
+- Add `?renderer=webgl` to the URL to force the WebGL 2 fallback.
+- Texture credits are in `public/eagle/CREDITS.md` and on the About page. `scripts/eagle-textures.sh` rebuilds the KTX2 textures.
+
 ## 🛠️ Technologies Used
 - **React**: Frontend framework for building the user interface.
 - **Vite**: Modern build tool for fast development and optimized production builds.
 - **React Router**: For seamless navigation between different projects.
-- **Three.js**: WebGL 3D rendering for Sky Corp.
+- **Three.js**: 3D rendering — WebGL for Sky Corp, and the WebGPU renderer (with a WebGL 2 fallback) and TSL node materials for Eagle Canyon.
+- **Web Audio API**: Synthesized sound for Sky Corp and Eagle Canyon.
 - **CSS3**: Custom styling for a clean and responsive design.
 
 ## 💻 Getting Started
@@ -138,13 +185,15 @@ This project is automatically deployed to GitHub Pages via GitHub Actions whenev
 
 ## 📂 Project Structure
 - `src/components/`: Reusable React components (e.g., Keyboard).
-- `src/pages/`: Main page components (Home, KeyType, MarioOnline, Asteroids, SkyCorp, About).
+- `src/pages/`: Main page components (Home, KeyType, MarioOnline, Asteroids, SkyCorp, EagleCanyon, About).
 - `src/game/`: Mario Online's game engine (model/view/controller + sprites).
 - `src/asteroids/`: Asteroids' game engine (`engine/`), canvas renderer (`render/`), and input mapping (`input/`) — deterministic and unit-tested independently of React/canvas.
 - `src/skycorp/`: Sky Corp's simulation and mission data (`engine/`), keyboard, gamepad and touch input (`input/`), on-screen touch controls (`TouchControls.tsx`), Three.js scene, HUD overlay and sound (`render/`), and saved progress (`progress.ts`). The engine, input and progress are unit-tested without WebGL.
+- `src/eagle/`: Eagle Canyon's canyon generation, flight model, run and scoring (`engine/`), keyboard, gamepad and touch input (`input/`), HUD and touch controls (`Hud.tsx`, `TouchControls.tsx`), WebGPU scene, eagle, forests, water, effects and sound (`render/`), and saved best score and settings (`storage.ts`). The engine, input and storage are unit-tested without a GPU.
+- `src/shared/`: Code shared between games: a seeded random number generator, vector maths, and gamepad and thumbstick helpers.
 - `src/styles/`: CSS files for styling.
 - `src/utils/`: Utility functions and data (e.g., key mappings, text paragraphs).
-- `public/`: Static assets.
+- `public/`: Static assets, including Eagle Canyon's KTX2 textures and their credits (`public/eagle/`).
 
 ## 📄 License
 This project is licensed under the ISC License.
