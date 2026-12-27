@@ -1,0 +1,878 @@
+.sc-container {
+    /* The same colours as HUD in render/palette.ts. */
+    --sc-backing: rgba(10, 18, 30, 0.82);
+    --sc-panel: rgba(10, 18, 30, 0.94);
+    --sc-line: #41536b;
+    --sc-soft: #c3cfde;
+    --sc-text: #ffffff;
+    --sc-good: #7dffb0;
+    --sc-warn: #ffcf5a;
+    --sc-danger: #ff9aa6;
+    --sc-accent: #ffa14a;
+    --sc-info: #5ae8ff;
+    width: 100%;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.5rem 1rem 2rem;
+    background: #0a121e;
+    color: var(--sc-text);
+    font-family: monospace;
+    box-sizing: border-box;
+}
+
+.sc-stage {
+    position: relative;
+    width: min(1180px, 96vw);
+    aspect-ratio: 16 / 9;
+    max-height: 78vh;
+    border: 2px solid var(--sc-line);
+    border-radius: 0.5rem;
+    overflow: hidden;
+    background: #0a121e;
+    outline: none;
+}
+
+.sc-stage:fullscreen {
+    width: 100vw;
+    height: 100vh;
+    max-height: none;
+    border: none;
+    border-radius: 0;
+}
+
+.sc-gl,
+.sc-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.sc-overlay {
+    pointer-events: none;
+}
+
+.sc-hud {
+    position: absolute;
+    padding: 0.45rem 0.7rem;
+    background: var(--sc-backing);
+    border-radius: 0.4rem;
+    color: var(--sc-text);
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.sc-hud-left {
+    left: 1rem;
+    bottom: 1rem;
+}
+
+.sc-hud-right {
+    right: 1rem;
+    top: 1rem;
+    text-align: right;
+}
+
+.sc-hud-top {
+    left: 50%;
+    top: 0.8rem;
+    transform: translateX(-50%);
+    text-align: center;
+}
+
+.sc-mission {
+    color: var(--sc-warn);
+}
+
+.sc-hud .danger,
+.sc-bar-fill.danger {
+    color: var(--sc-danger);
+    background-color: var(--sc-danger);
+}
+
+.sc-hud span.danger {
+    background: none;
+}
+
+.sc-meter {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.sc-bar {
+    width: 140px;
+    height: 8px;
+    border: 1px solid var(--sc-text);
+}
+
+.sc-bar-fill {
+    height: 100%;
+    background: var(--sc-good);
+    transition: width 0.15s;
+}
+
+.sc-message {
+    position: absolute;
+    top: 22%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.35rem 0.9rem;
+    background: var(--sc-backing);
+    border-radius: 0.4rem;
+    color: var(--sc-warn);
+    font-size: 1.1rem;
+    letter-spacing: 0.15em;
+    text-align: center;
+    pointer-events: none;
+}
+
+.sc-banner {
+    position: absolute;
+    left: 50%;
+    top: 30%;
+    transform: translate(-50%, -50%);
+    width: min(560px, 80%);
+    padding: 1rem 1.5rem;
+    background: var(--sc-panel);
+    border: 1px solid var(--sc-line);
+    border-radius: 0.4rem;
+    text-align: center;
+    pointer-events: none;
+}
+
+.sc-banner.danger {
+    border-color: var(--sc-danger);
+}
+
+.sc-banner h2 {
+    margin: 0.2rem 0 0.5rem;
+    color: #ffffff;
+    letter-spacing: 0.12em;
+}
+
+.sc-banner p {
+    margin: 0;
+    line-height: 1.4;
+}
+
+.sc-banner-kicker {
+    color: var(--sc-warn);
+    font-size: 0.8rem;
+    letter-spacing: 0.2em;
+}
+
+.sc-title {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    max-width: 94%;
+    max-height: 96%;
+    padding: 1.6rem 2.4rem 1.4rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    background: var(--sc-backing);
+    border-radius: 0.6rem;
+    text-align: center;
+    pointer-events: none;
+}
+
+.sc-title h1 {
+    margin: 0 0 0.6rem;
+    padding: 0 0 0.35rem 0.2em; /* evens out the space after the last letter */
+    font-size: clamp(2rem, 6vw, 4rem);
+    line-height: 1.1;
+    letter-spacing: 0.2em;
+    color: var(--sc-text);
+    border-bottom: 0.4rem solid var(--sc-accent);
+}
+
+.sc-title p {
+    margin: 0;
+    color: var(--sc-soft);
+    letter-spacing: 0.1em;
+}
+
+.sc-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    justify-content: center;
+}
+
+.sc-buttons button {
+    font-family: monospace;
+    font-size: 0.95rem;
+    padding: 0.55rem 1.1rem;
+    background: transparent;
+    color: var(--sc-text);
+    border: 1px solid var(--sc-line);
+    border-radius: 0.3rem;
+    cursor: pointer;
+}
+
+.sc-buttons button:hover {
+    border-color: var(--sc-accent);
+    background: rgba(255, 161, 74, 0.16);
+}
+
+.sc-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2.5rem;
+    justify-content: center;
+    font-size: 0.85rem;
+    color: var(--sc-soft);
+}
+
+.sc-controls h3 {
+    margin: 0 0 0.4rem;
+    font-size: 0.95rem;
+    color: var(--sc-text);
+}
+
+.sc-controls ul {
+    margin: 0;
+    padding-left: 1rem;
+    line-height: 1.8;
+}
+
+.sc-controls kbd {
+    border: 1px solid var(--sc-line);
+    border-radius: 3px;
+    padding: 0 0.3rem;
+    margin-right: 0.15rem;
+    background: #17243a;
+}
+
+.sc-pad-ok {
+    color: var(--sc-good);
+    font-weight: normal;
+}
+
+.sc-pad-none {
+    color: #93a3b8;
+    font-weight: normal;
+}
+
+.sc-error {
+    color: var(--sc-danger);
+}
+
+/* ------------------------------------------------------------ campaign HUD */
+
+.sc-district {
+    color: var(--sc-soft);
+    font-size: 0.75rem;
+}
+
+.sc-objective {
+    margin-top: 0.6rem !important;
+    color: var(--sc-warn);
+    font-size: 0.85rem;
+    letter-spacing: 0.06em;
+}
+
+/* ------------------------------------------------------------ menus */
+
+.sc-title .sc-menu,
+.sc-panel {
+    pointer-events: auto;
+}
+
+.sc-title-menu {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+    margin-top: 1.4rem;
+    min-width: min(360px, 80%);
+}
+
+.sc-menu button {
+    font-family: monospace;
+    font-size: 0.95rem;
+    letter-spacing: 0.06em;
+    padding: 0.55rem 1rem;
+    background: #17243a;
+    color: var(--sc-text);
+    border: 1px solid var(--sc-line);
+    border-radius: 0.25rem;
+    cursor: pointer;
+    text-align: left;
+}
+
+.sc-menu button:hover {
+    border-color: var(--sc-accent);
+    background: #3a3438;
+}
+
+.sc-menu button:focus {
+    outline: none;
+    color: #0a121e;
+    background: var(--sc-accent);
+    border-color: var(--sc-accent);
+}
+
+/* The code and tick have colours of their own, which don't show on orange. */
+.sc-menu button:focus .sc-code,
+.sc-menu button:focus .sc-code::after {
+    color: inherit;
+}
+
+.sc-menu button:disabled {
+    cursor: default;
+    color: #93a3b8;
+    border-color: #2a394e;
+    background: #101a2a;
+}
+
+.sc-menu button.done .sc-code::after {
+    content: ' ✓';
+    color: var(--sc-good);
+}
+
+.sc-hint {
+    margin-top: 0.9rem !important;
+    font-size: 0.75rem;
+    color: var(--sc-soft) !important;
+}
+
+.sc-panel {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(420px, 86%);
+    max-height: 92%;
+    box-sizing: border-box;
+    padding: 1.1rem 1.4rem 1.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    background: var(--sc-panel);
+    border: 1px solid var(--sc-line);
+    border-radius: 0.4rem;
+}
+
+.sc-panel.danger {
+    border-color: var(--sc-danger);
+}
+
+.sc-panel h2 {
+    margin: 0 0 0.2rem;
+    text-align: center;
+    color: #ffffff;
+    letter-spacing: 0.18em;
+}
+
+.sc-panel-sub {
+    margin: 0;
+    text-align: center;
+    color: var(--sc-soft);
+}
+
+.sc-panel .sc-objective {
+    text-align: center;
+    margin: 0 0 0.6rem !important;
+}
+
+.sc-panel-wide {
+    width: min(1040px, 96%);
+    height: 92%;
+}
+
+.sc-select {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 34%);
+    gap: 1rem;
+    min-height: 0;
+    flex: 1;
+}
+
+.sc-acts,
+.sc-training {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-right: 0.4rem;
+}
+
+.sc-acts section h3 {
+    margin: 0 0 0.3rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    color: var(--sc-accent);
+}
+
+.sc-acts section h3 span {
+    color: var(--sc-soft);
+    font-weight: normal;
+}
+
+.sc-mission-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 0.35rem;
+}
+
+.sc-mission-grid button,
+.sc-training button:not(.sc-back) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    padding: 0.35rem 0.55rem;
+    font-size: 0.8rem;
+}
+
+.sc-code {
+    color: var(--sc-warn);
+    font-size: 0.7rem;
+}
+
+.sc-menu button:disabled .sc-code {
+    color: #93a3b8;
+}
+
+.sc-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sc-back {
+    align-self: flex-start;
+    margin-top: 0.3rem;
+}
+
+.sc-card {
+    border-left: 1px solid var(--sc-line);
+    padding-left: 1rem;
+    overflow-y: auto;
+}
+
+.sc-card h3 {
+    margin: 0.3rem 0 0.6rem;
+    color: #ffffff;
+    letter-spacing: 0.08em;
+}
+
+.sc-card p {
+    margin: 0;
+    line-height: 1.45;
+    font-size: 0.85rem;
+}
+
+.sc-panel .sc-card .sc-objective {
+    text-align: left;
+    margin-top: 0.8rem !important;
+}
+
+@media (max-width: 720px) {
+    .sc-select {
+        grid-template-columns: 1fr;
+    }
+
+    .sc-card {
+        display: none;
+    }
+}
+
+/* ------------------------------------------------------------ phones & tablets */
+
+html.sc-lock,
+html.sc-lock body {
+    overflow: hidden;
+    overscroll-behavior: none;
+    height: 100%;
+}
+
+/* The stage takes the whole screen, notch and home-indicator areas included; HUD pieces pad themselves in. */
+.sc-touch .sc-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    aspect-ratio: auto;
+    border: none;
+    border-radius: 0;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.sc-touch .sc-buttons,
+.sc-touch .sc-controls {
+    display: none;
+}
+
+.sc-touch .sc-gl,
+.sc-touch .sc-overlay {
+    touch-action: none;
+}
+
+.sc-touch button {
+    touch-action: manipulation;
+}
+
+.sc-touch .sc-acts,
+.sc-touch .sc-training,
+.sc-touch .sc-card {
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+
+/* HUD: keep the bottom corners for thumbs, move flight readouts up under the toolbar. */
+.sc-touch .sc-hud-left {
+    top: calc(env(safe-area-inset-top) + 3.4rem);
+    bottom: auto;
+    left: calc(env(safe-area-inset-left) + 0.9rem);
+}
+
+.sc-touch .sc-hud-right {
+    top: calc(env(safe-area-inset-top) + 0.7rem);
+    right: calc(env(safe-area-inset-right) + 0.9rem);
+}
+
+.sc-touch .sc-hud-top {
+    top: calc(env(safe-area-inset-top) + 0.6rem);
+    max-width: 44%;
+}
+
+.sc-touch .sc-bar {
+    width: 110px;
+}
+
+.sc-touch-bar {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 0.6rem);
+    left: calc(env(safe-area-inset-left) + 0.7rem);
+    z-index: 4;
+    display: flex;
+    gap: 0.45rem;
+}
+
+.sc-touch-bar button {
+    width: 2.6rem;
+    height: 2.6rem;
+    padding: 0;
+    font-family: monospace;
+    font-size: 1.1rem;
+    line-height: 1;
+    color: var(--sc-text);
+    background: var(--sc-backing);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 50%;
+}
+
+.sc-touch-bar button:active {
+    color: #0a121e;
+    background: var(--sc-accent);
+}
+
+/* Thumbsticks: the zone is where a thumb can land; the ring rests in the corner until touched. */
+.sc-touch-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.sc-stick-zone {
+    position: absolute;
+    bottom: 0;
+    height: 62%;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.sc-stick-left {
+    left: 0;
+    width: 40%;
+}
+
+.sc-stick-right {
+    right: 0;
+    width: 28%;
+}
+
+.sc-stick-ring {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.8);
+    background: rgba(10, 18, 30, 0.35);
+    opacity: 0.8;
+    transition: opacity 0.12s;
+    pointer-events: none;
+}
+
+.sc-stick-left .sc-stick-ring {
+    left: calc(env(safe-area-inset-left) + 5.5rem);
+    top: calc(100% - env(safe-area-inset-bottom) - 5.5rem);
+}
+
+.sc-stick-right .sc-stick-ring {
+    left: calc(100% - env(safe-area-inset-right) - 5.5rem);
+    top: calc(100% - env(safe-area-inset-bottom) - 5.5rem);
+}
+
+.sc-stick-ring.active {
+    opacity: 1;
+    transition: none;
+}
+
+.sc-stick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 46%;
+    height: 46%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.85);
+}
+
+.sc-stick-label {
+    position: absolute;
+    left: 50%;
+    top: calc(100% + 0.25rem);
+    transform: translateX(-50%);
+    padding: 0.1rem 0.4rem;
+    background: var(--sc-backing);
+    border-radius: 0.25rem;
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    color: var(--sc-text);
+    text-transform: uppercase;
+}
+
+.sc-stick-ring.active .sc-stick-label {
+    display: none;
+}
+
+/* Fire buttons stand just inboard of the right stick: the right thumb rolls left onto them. */
+.sc-touch-buttons {
+    position: absolute;
+    right: calc(28% + 0.5rem);
+    bottom: calc(env(safe-area-inset-bottom) + 0.9rem);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    pointer-events: none;
+}
+
+.sc-touch-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-family: monospace;
+    font-weight: bold;
+    letter-spacing: 0.08em;
+    color: #ffffff;
+    border: 2px solid currentColor;
+    background: var(--sc-backing);
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.sc-touch-btn.pressed {
+    transform: scale(0.94);
+}
+
+.sc-tb-fire {
+    width: 4.6rem;
+    height: 4.6rem;
+    font-size: 0.95rem;
+    color: var(--sc-accent);
+}
+
+.sc-tb-fire.pressed {
+    background: rgba(170, 90, 20, 0.9);
+}
+
+.sc-tb-msl {
+    width: 3.3rem;
+    height: 3.3rem;
+    font-size: 0.8rem;
+    color: var(--sc-warn);
+}
+
+.sc-tb-msl.pressed {
+    background: rgba(130, 100, 20, 0.9);
+}
+
+.sc-tb-tgt {
+    width: 3.3rem;
+    height: 3.3rem;
+    font-size: 0.8rem;
+    color: var(--sc-info);
+}
+
+.sc-tb-tgt.pressed {
+    background: rgba(20, 100, 120, 0.9);
+}
+
+/* Banners go over the fire buttons, and take the place of the flight readouts beside them. */
+.sc-touch .sc-banner {
+    z-index: 3;
+}
+
+.sc-touch .sc-hud-left:has(~ .sc-banner) {
+    display: none;
+}
+
+/* Menus and banners on a short landscape phone screen. */
+.sc-touch .sc-panel {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+.sc-touch .sc-menu button {
+    min-height: 2.6rem;
+}
+
+.sc-touch .sc-mission-grid button,
+.sc-touch .sc-training button:not(.sc-back) {
+    min-height: 2.9rem;
+}
+
+@media (max-height: 520px) {
+    .sc-title {
+        padding: 0.7rem 1.6rem;
+        gap: 0.2rem;
+    }
+
+    .sc-title h1 {
+        margin-bottom: 0.4rem;
+        font-size: clamp(1.6rem, 9vh, 3rem);
+        border-bottom-width: 0.25rem;
+    }
+
+    .sc-title-menu {
+        margin-top: 0.7rem;
+        gap: 0.35rem;
+    }
+
+    .sc-title p {
+        font-size: 0.8rem;
+    }
+
+    .sc-banner {
+        top: 50%;
+        padding: 0.7rem 1rem;
+        max-height: 70%;
+        overflow: hidden;
+    }
+
+    .sc-banner h2 {
+        margin: 0.1rem 0 0.3rem;
+        font-size: 1.2rem;
+    }
+
+    .sc-banner p {
+        font-size: 0.85rem;
+    }
+
+    .sc-panel {
+        max-height: 96%;
+        padding: 0.7rem 1rem 0.8rem;
+        gap: 0.35rem;
+        overflow-y: auto;
+    }
+
+    .sc-panel-wide {
+        height: 96%;
+    }
+
+    .sc-panel h2 {
+        font-size: 1.15rem;
+    }
+
+    .sc-touch .sc-menu button {
+        min-height: 2.3rem;
+        padding-top: 0.4rem;
+        padding-bottom: 0.4rem;
+    }
+
+    .sc-message {
+        top: 28%;
+    }
+}
+
+/* Upright phone: ask for landscape. */
+.sc-rotate {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 2rem;
+    text-align: center;
+    background: var(--sc-panel);
+}
+
+.sc-rotate h2 {
+    margin: 0;
+    color: #ffffff;
+    letter-spacing: 0.18em;
+    font-size: 1.1rem;
+}
+
+.sc-rotate p {
+    margin: 0;
+    color: var(--sc-soft);
+    line-height: 1.5;
+}
+
+.sc-rotate-icon {
+    width: 2.6rem;
+    height: 4.2rem;
+    border: 3px solid var(--sc-accent);
+    border-radius: 0.5rem;
+    animation: sc-rotate 2.2s ease-in-out infinite;
+    margin-bottom: 0.6rem;
+}
+
+@keyframes sc-rotate {
+    0%,
+    25% {
+        transform: rotate(0deg);
+    }
+    55%,
+    100% {
+        transform: rotate(-90deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sc-rotate-icon {
+        animation: none;
+        transform: rotate(-90deg);
+    }
+}

@@ -1,0 +1,36 @@
+Copyright (c) 2022-2026 Oakland Evans. All rights reserved.
+
+This repository is not open source. It includes the source code, game designs,
+artwork, sounds and text of Key Type, Sky Corp and Eagle Canyon.
+
+You may read the source code on GitHub and use the site at
+https://oaklandevans.com. No other permission is given. Without written
+permission from the copyright holder, you may not copy, modify, distribute,
+host, sell or make works based on any part of this repository.
+
+This notice does not limit:
+
+- the rights GitHub's Terms of Service give GitHub users to view and fork
+  public repositories on GitHub
+- the terms of any earlier version that was released under the ISC License
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+
+THIRD-PARTY MATERIAL
+
+The notice above does not cover the following, which belong to their owners and
+stay under their own licenses:
+
+- Font Awesome 4.7.0 (public/css, public/fonts): font under SIL OFL 1.1, CSS
+  under the MIT License
+- Poly Haven textures (public/eagle/textures): CC0 1.0, listed in
+  public/eagle/CREDITS.md
+- Basis Universal transcoder by Binomial LLC (public/eagle/basis): Apache
+  License 2.0
+- npm packages listed in package.json and package-lock.json, including React,
+  React Router and Three.js: see each package's license
+
+The full license texts are in public/third-party-notices.txt.
